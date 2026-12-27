@@ -29,3 +29,5 @@ ui/live-*.png
 *.smc
 roms/
 covers/
+
+dist/

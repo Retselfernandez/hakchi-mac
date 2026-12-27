@@ -5,8 +5,12 @@ la herramienta que añade juegos a la NES/SNES Classic Mini.
 
 desarrollado por **@Retsel**
 
-Estado: **PoC (fase F0)**. Capa USB y protocolo FEL portados y compilando en
-Apple Silicon. Pendiente de validación contra hardware real.
+Estado 2026-12-27: **F0/F0.5/F1/F2 NES validados en hardware real** (NES Classic
+del usuario): instalación persistente de hakchi, memboot con Clovershell, sync
+de 39 juegos (30 originales + 9 añadidos), incremental, limpieza, capacidad,
+reinicio automático, app con `/api/sync` y CLI `sync`/`restore`/`saves`.
+Pendiente: validación final de la UI con consola, SNES/cores, grow/restore real
+e instalación desde la app.
 
 ---
 
@@ -234,3 +238,89 @@ Acciones: `POST /api/start`, `POST /api/cancel`, `GET /api/snapshot`.
 
 Las capturas de pantalla son artefactos locales de desarrollo y no se incluyen
 en el repositorio.
+
+
+---
+
+## Actualización de arquitectura (F1/F2)
+
+```
+src/HakchiMac.Usb/          libusb P/Invoke, enumeración, bulk
+src/HakchiMac.Fel/          FEL, U-Boot, BootImage.ForceClovershell
+src/HakchiMac.Clovershell/  CloverClient (exec/stdin/upload, flow control)
+src/HakchiMac.Sync/         Motor F2 compartido (CLISS):
+  SyncCatalog.cs            selección + resolución de ROM/carátula
+  GamePackager.cs           .desktop + ROM + PNG (sips) + CRC32
+  DesktopBuilder.cs         formato .desktop de juego/carpeta/volver
+  OriginalsBundle.cs        vendor/originals.tar (.desktop originales + iconos)
+  SyncPlanner.cs            páginas de menú y carpetas opcionales
+  SyncManifest.cs           manifiesto local JSON (token + SHA-256)
+  SyncDiff.cs               incremental, borrado y limpieza segura
+  SyncEngine.cs             plan → mount nandc → df → tar upload → prune → umount
+  SaveArchive.cs            backup/restore de clover/profiles/0
+  PayloadManifest.cs        SHA-256 esperado de los payloads GPL
+src/hakchi-server/          HTTP + SSE, token de sesión, Flow install/sync/demo
+src/hakchi-cli/             usb · fel · clover · install · sync · restore · saves · payload
+```
+
+### Esquema de seguridad del servidor
+
+- Bind `127.0.0.1`; `AllowedHosts=localhost;127.0.0.1`.
+- Middleware: cabeceras CSP/nosniff/frame-deny/referrer-policy.
+- POST `/api/*`: valida `Origin` (si viene) y exige `X-Hakchi-Token`.
+- El token es aleatorio por proceso (16 bytes, 32 hex) y se inyecta en
+  `app.html` sustituyendo `__HAKCHI_TOKEN__` al servir `/`.
+- `/api/install` y `/api/sync` exigen `{ "confirm": true }`; sync exige
+  selección no vacía.
+- Payloads verificados con SHA-256 (`PayloadManifest`) antes de instalar/sync.
+- La UI traduce errores a estado `error` con botón **Reintentar**.
+
+### Sync F2 (flujo real)
+
+1. Resolver región: `hakchi eval 'echo "$sftype-$sfregion"'` o fallback
+   `/newroot/etc/clover/{boardtype,REGION}` (`dp-nes` + `EUR_USA` → `nes-usa`).
+2. Construir plan local: originales de `vendor/originals.tar` + selección
+   empaquetada (`CLV-H-XXXXX`, `.desktop`, `.nes`, `.png`).
+3. Montar `/dev/nandc` en `/tmp/nandc`; `df -k` con reserva de 2 MB.
+4. Leer marca remota `.hakchi-mac.sync` y manifiesto local; calcular diff:
+   - saltar archivos con mismo SHA-256 si el token remoto coincide,
+   - borrar juegos/carpetas obsoletos (manifiesto + `ls` de la carpeta remota).
+5. Crear directorios por lotes (`mkdir -p` ≤ ~500 chars).
+6. Subir tandas en tar Ustar por stdin (`tar -x -C storage`, ≤3 MB/40 archivos)
+   con fallback `cat > archivo` por archivo.
+7. Escribir marca, `sync`, `umount`, guardar manifiesto.
+8. `reboot -f` opcional (en kernel de RAM `reboot` normal no reinicia porque
+   `/init` no lo atiende).
+
+Detalles de formato:
+
+- Juego: `Exec=/bin/clover-kachikachi-wr /var/games/<code>/<code>.nes
+  --guest-overscan-dimensions 0,0,9,3 --initial-fadein-durations 3,2
+  --volume 75 --enable-armet`, `Path=/var/saves/<code>`,
+  `Icon=/var/games/<code>/<code>.png`.
+- Carpetas: código `CLV-S-0000N`, `TestID=777`, `Exec=/bin/chmenu 00N
+  /var/games`, iconos `folder.png`/`folder_back.png`; páginas en `001/`, `002/`.
+- Saves: `Path=/var/saves/<code>` apunta a `/var/lib/clover/profiles/0/<code>`
+  (nandc `clover/profiles/0`). El sync nunca toca esa ruta.
+
+## Tests, smoke tests y CI
+
+```bash
+export DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec
+./build.sh
+dotnet run --project tests/Clover.Tests -c Release
+dotnet run --project tests/Sync.Tests -c Release
+./scripts/smoke-cli.sh      # payloads, dry-run none/carpetas, restore, saves, ayuda
+./scripts/smoke-server.sh   # token, Origin, CSP, confirm, selección vacía, sync demo
+./scripts/check-ui.sh       # estructura + node --check del JS
+```
+
+CI (`.github/workflows/ci.yml`): macOS + .NET 11 + Node 20 + libusb, build CLI
+y servidor, Clover.Tests, Sync.Tests y los tres smoke checks.
+
+## Distribución
+
+`./scripts/package-release.sh [version]` compila `HakchiMac.app`, verifica los
+payloads, crea `dist/hakchi-mac-<version>.zip` con `ditto` y genera su SHA-256.
+La app va firmada ad-hoc; Developer ID + notarización requieren credenciales
+Apple y quedan pendientes.

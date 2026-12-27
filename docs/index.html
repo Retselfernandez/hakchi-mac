@@ -223,7 +223,7 @@
         <div class="row"><span class="dot ok"></span><div><b data-es="F2 · Sincronización de juegos NES" data-en="F2 · NES game sync">F2 · Sincronización de juegos NES</b><span data-es="Validado en hardware: 39 juegos, sync incremental, limpieza, capacidad, reinicio y app. Carpetas opcionales; SNES/cores pendiente." data-en="Validated on hardware: 39 games, incremental sync, pruning, capacity, reboot and app. Optional folders; SNES/cores pending.">Validado en hardware: 39 juegos, sync incremental, limpieza, capacidad, reinicio y app. Carpetas opcionales; SNES/cores pendiente.</span></div></div>
       </div>
       <div class="bar"><i></i></div>
-      <div class="barlabel" data-es="~82 % del producto completo · auditoría y plan en docs/AUDIT.md" data-en="~82% of the full product · audit and plan in docs/AUDIT.md">~82 % del producto completo · auditoría y plan en docs/AUDIT.md</div>
+      <div class="barlabel" data-es="~87 % del producto completo · auditoría y plan en docs/AUDIT.md" data-en="~87% of the full product · audit and plan in docs/AUDIT.md">~87 % del producto completo · auditoría y plan en docs/AUDIT.md</div>
     </div>
   </section>
 
@@ -290,11 +290,14 @@ dotnet run --project tests/Clover.Tests -c Release<br>
           <li data-es="La instalación exige backup previo y confirmación explícita." data-en="Installation requires a prior backup and explicit confirmation.">La instalación exige backup previo y confirmación explícita.</li>
           <li data-es="Sin telemetría y sin llamadas de red salientes." data-en="No telemetry and no outbound network calls.">Sin telemetría y sin llamadas de red salientes.</li>
           <li data-es="CSP, nosniff, X-Frame-Options y Referrer-Policy activos." data-en="CSP, nosniff, X-Frame-Options and Referrer-Policy enabled.">CSP, nosniff, X-Frame-Options y Referrer-Policy activos.</li>
+          <li data-es="Token de sesión por proceso (X-Hakchi-Token) en todo POST /api/*; Origin y Host validados." data-en="Per-run session token (X-Hakchi-Token) on every POST /api/*; Origin and Host validated.">Token de sesión por proceso (X-Hakchi-Token) en todo POST /api/*; Origin y Host validados.</li>
+          <li data-es="Manifiesto SHA-256 de payloads verificado antes de instalar o sincronizar." data-en="Payload SHA-256 manifest verified before install or sync.">Manifiesto SHA-256 de payloads verificado antes de instalar o sincronizar.</li>
+          <li data-es="Tests, smoke checks y compilación ejecutados en CI macOS." data-en="Tests, smoke checks and build run in macOS CI.">Tests, smoke checks y compilación ejecutados en CI macOS.</li>
         </ul>
         <ul class="checks warn">
           <li data-es="Memboot es volátil: desconectar la consola vuelve al firmware original." data-en="Memboot is volatile: unplugging the console returns to the stock firmware.">Memboot es volátil: desconectar la consola vuelve al firmware original.</li>
           <li data-es="No desconectes durante el flash de NAND." data-en="Do not unplug during NAND flashing.">No desconectes durante el flash de NAND.</li>
-          <li data-es="Pendiente: token de sesión, manifiesto SHA-256 de payloads y notarización." data-en="Pending: session token, payload SHA-256 manifest and notarization.">Pendiente: token de sesión, manifiesto SHA-256 de payloads y notarización.</li>
+          <li data-es="Firma Developer ID + notarización pendientes; la app va firmada ad-hoc." data-en="Developer ID signing + notarization pending; the app is ad-hoc signed.">Firma Developer ID + notarización pendientes; la app va firmada ad-hoc.</li>
         </ul>
       </div>
     </div>

@@ -49,6 +49,31 @@ internal static class Program
 
     private static int Main()
     {
+        // --- manifiesto de payloads ---
+        var repo = new DirectoryInfo(AppContext.BaseDirectory);
+        while (repo is not null && !File.Exists(Path.Combine(repo.FullName, "vendor", "fes1.bin")))
+            repo = repo.Parent;
+        Check("repo localizado para payloads", repo is not null);
+        if (repo is not null)
+        {
+            var payloads = PayloadManifest.VerifyVendor(repo.FullName);
+            Check("manifiesto: 6 payloads", payloads.Count == 6, payloads.Count.ToString());
+            Check("manifiesto: boot.img = boot-clover",
+                PayloadManifest.Verify("boot.img", Path.Combine(repo.FullName, "vendor", "hmod", "boot", "boot-clover.img"))
+                    == PayloadManifest.Expected["boot.img"]);
+            var bad = Path.Combine(Path.GetTempPath(), $"payload-{Guid.NewGuid():N}.bin");
+            File.WriteAllBytes(bad, [1, 2, 3, 4]);
+            var rejected = false;
+            try { PayloadManifest.Verify("fes1.bin", bad); }
+            catch (InvalidOperationException) { rejected = true; }
+            finally { try { File.Delete(bad); } catch { } }
+            Check("manifiesto: payload corrupto rechazado", rejected);
+            var unknownRejected = false;
+            try { PayloadManifest.Verify("no-existe.bin", Path.Combine(repo.FullName, "vendor", "fes1.bin")); }
+            catch (InvalidOperationException) { unknownRejected = true; }
+            Check("manifiesto: payload desconocido rechazado", unknownRejected);
+        }
+
         // --- CRC / código ---
         Check("crc32 estándar", Crc32.Compute(Encoding.ASCII.GetBytes("123456789")) == 0xCBF43926u);
         Check("code circus", Crc32.GenerateCode(0x963dd3c3, 'H') == "CLV-H-JOGPL",

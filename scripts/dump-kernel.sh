@@ -2,7 +2,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export DOTNET_ROOT="${DOTNET_ROOT:-/opt/homebrew/opt/dotnet/libexec}"
+if [[ -z "${DOTNET_ROOT:-}" && -d /opt/homebrew/opt/dotnet/libexec ]]; then
+  export DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec
+fi
 
 mkdir -p "$HOME/Documents/hakchi/dumps"
 OUT="$HOME/Documents/hakchi/dumps/kernel-$(date +%Y%m%d-%H%M%S).bin"

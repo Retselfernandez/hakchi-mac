@@ -2,7 +2,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export DOTNET_ROOT="${DOTNET_ROOT:-/opt/homebrew/opt/dotnet/libexec}"
+if [[ -z "${DOTNET_ROOT:-}" && -d /opt/homebrew/opt/dotnet/libexec ]]; then
+  export DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec
+fi
 
 cd "$ROOT"
 dotnet build src/hakchi-cli/hakchi-cli.csproj -c Release "$@"

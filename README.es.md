@@ -224,12 +224,14 @@ una consola SNES o cores de RetroArch en una NES Classic.
 
 ## 🔒 Seguridad de la app
 
-- El servidor escucha **solo en 127.0.0.1**, con **allowlist de Host** y
-  **validación de Origin** en POST, además de CSP / `nosniff` / frame-deny.
+- El servidor escucha **solo en 127.0.0.1**, con **allowlist de Host**,
+  **validación de Origin** y **token de sesión** (`X-Hakchi-Token`) en todo POST
+  `/api/*`, además de CSP / `nosniff` / frame-deny.
+- Los payloads se verifican con un **manifiesto SHA-256** antes de
+  instalar/sincronizar (`./hakchi payload verify`).
 - Sin telemetría ni llamadas de red salientes desde la app.
-- Ver [docs/AUDIT.md](docs/AUDIT.md) para la auditoría, los arreglos y el
-  endurecimiento pendiente (token de sesión, manifiesto SHA-256 de payloads,
-  notarización).
+- Ver [docs/AUDIT.md](docs/AUDIT.md) para la auditoría y el endurecimiento
+  pendiente (notarización Developer ID).
 
 ---
 
@@ -258,6 +260,9 @@ dotnet run --project tests/Sync.Tests -c Release
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) — fases y notas técnicas
 - [docs/AUDIT.md](docs/AUDIT.md) — funcionalidad, seguridad, completitud y plan
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — guía de usuario (app, CLI, sync, saves)
+- [docs/RECOVERY.md](docs/RECOVERY.md) — recuperación y vuelta a stock
+- [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) — mappers, regiones y límites
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — referencia completa de desarrollo
 - [docs/index.html](docs/index.html) — landing bilingüe
 

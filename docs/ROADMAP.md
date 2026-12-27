@@ -59,6 +59,23 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
       (`--list`, `--dump`, exige `--yes`). Implementado; no ensayado en la
       consola instalada para no revertir hakchi sin pedirlo.
 
+- [x] **Seguridad (sin consola)**: token de sesión aleatorio por proceso
+      (`X-Hakchi-Token` en todo POST `/api/*`), validación de Origin/Host,
+      cabeceras CSP, y manifiesto SHA-256 de payloads
+      (`PayloadManifest`, `hakchi payload verify`, verificado antes de
+      instalar/sincronizar).
+- [x] **UI sin consola**: estado de error con botón "Reintentar", validación de
+      selección vacía, `flowMode` sync, flujo demo de sync (`--demo`) y prueba
+      Playwright del modal + sync demo sin errores de consola.
+- [x] **Tests/CI**: `tests/Sync.Tests` ampliado (payloads), `scripts/smoke-cli.sh`,
+      `scripts/smoke-server.sh` (token/Origin/CSP/confirm/selección vacía/sync
+      demo, HOME aislado), `scripts/check-ui.sh`; CI macOS con build, tests y
+      smoke checks en verde.
+- [x] **Documentación**: `docs/USER_GUIDE.md`, `docs/RECOVERY.md`,
+      `docs/COMPATIBILITY.md` y `docs/DEVELOPMENT.md` actualizado.
+- [x] **Distribución**: `scripts/package-release.sh` (verifica payloads, compila
+      la app, crea `dist/hakchi-mac-<version>.zip` + SHA-256 con `ditto`).
+
 ## F1 · Instalación (validado en hardware; pendientes menores)
 
 - [x] `memboot`: subir `boot-clover.img` a RAM (`transfer_base_m`) y ejecutar
@@ -133,12 +150,13 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
       Implementado; backup/instalación real hechos por CLI y sync por CLI;
       falta prueba end-to-end desde la UI.
 - [ ] Estados de error visibles (sin cable, board inesperado, desconexión).
-- [ ] Firma Developer ID + notarización; icono final.
+- [~] Empaquetado `.zip` + SHA-256 listo (`scripts/package-release.sh`);
+      falta firma Developer ID + notarización (requiere credenciales Apple).
 - [x] Tests: transporte falso para framing FEL y Clovershell (`tests/Clover.Tests`)
       y motor de sync (`tests/Sync.Tests`).
-- [x] CI (`.github/workflows/ci.yml`: macOS + .NET 11 + libusb, build,
-      Clover.Tests y Sync.Tests).
-- [ ] Documentación de recuperación (brick → reflash).
+- [x] CI (`.github/workflows/ci.yml`: macOS + .NET 11 + Node + libusb, build,
+      Clover.Tests, Sync.Tests, smoke CLI/servidor y check UI).
+- [x] Documentación de recuperación (brick → reflashear) y guía de usuario.
 
 ## Reglas de seguridad
 

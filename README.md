@@ -221,11 +221,14 @@ or RetroArch cores on a NES Classic.
 
 ## 🔒 Security
 
-- Server binds **127.0.0.1 only**, with **Host allowlist** and **Origin check**
-  on POST, plus CSP / `nosniff` / frame-deny headers.
+- Server binds **127.0.0.1 only**, with **Host allowlist**, **Origin check** and
+  a per-run **session token** (`X-Hakchi-Token`) on every POST `/api/*`, plus
+  CSP / `nosniff` / frame-deny headers.
+- Payloads are verified against a **SHA-256 manifest** before install/sync
+  (`./hakchi payload verify`).
 - No telemetry and no outbound network calls from the app.
-- See [docs/AUDIT.md](docs/AUDIT.md) for the audit, fixes and pending hardening
-  (session token, payload SHA-256 manifest, notarization).
+- See [docs/AUDIT.md](docs/AUDIT.md) for the audit and remaining hardening
+  (Developer ID notarization).
 
 ---
 
@@ -253,6 +256,9 @@ dotnet run --project tests/Sync.Tests -c Release
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) — phases and technical notes
 - [docs/AUDIT.md](docs/AUDIT.md) — functionality, security, completeness and plan
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — user guide (app, CLI, sync, saves)
+- [docs/RECOVERY.md](docs/RECOVERY.md) — recovery and stock restore
+- [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) — mappers, regions and limits
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — full development reference
 - [docs/index.html](docs/index.html) — bilingual landing page
 

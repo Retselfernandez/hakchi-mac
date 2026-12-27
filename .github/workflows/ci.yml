@@ -16,6 +16,10 @@ jobs:
         with:
           dotnet-version: "11.0.x"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
       - name: Install libusb
         run: |
           brew list libusb >/dev/null 2>&1 || brew install libusb
@@ -23,8 +27,20 @@ jobs:
       - name: Build CLI + Sync
         run: ./build.sh
 
+      - name: Build server
+        run: dotnet build src/hakchi-server/hakchi-server.csproj -c Release
+
       - name: Clover tests
         run: dotnet run --project tests/Clover.Tests -c Release
 
       - name: Sync tests
         run: dotnet run --project tests/Sync.Tests -c Release
+
+      - name: Smoke CLI
+        run: ./scripts/smoke-cli.sh
+
+      - name: Smoke server
+        run: ./scripts/smoke-server.sh
+
+      - name: Check UI
+        run: ./scripts/check-ui.sh

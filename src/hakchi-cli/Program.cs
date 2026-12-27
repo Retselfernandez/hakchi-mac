@@ -47,6 +47,7 @@ internal static class Program
                 ("restore", _) => RestoreCommand(args.Skip(1).ToArray()),
                 ("saves", "backup") => SavesBackup(args.Skip(2).ToArray()),
                 ("saves", "restore") => SavesRestore(args.Skip(2).ToArray()),
+                ("payload", "verify") or ("payloads", "verify") => PayloadVerify(),
                 _ => Help()
             };
         }
@@ -81,6 +82,7 @@ internal static class Program
         Console.WriteLine("  hakchi restore [--yes] [--dump <archivo>] [--list]  (restaura kernel stock)");
         Console.WriteLine("  hakchi saves backup [--out archivo.tar]      (saves + save-states)");
         Console.WriteLine("  hakchi saves restore <archivo.tar> --yes");
+        Console.WriteLine("  hakchi payload verify                        (SHA-256 de los payloads de vendor/)");
         Console.WriteLine();
         Console.WriteLine($"{Dim}clover requiere la consola arrancada con memboot.{Reset}");
         Console.WriteLine();
@@ -524,6 +526,20 @@ internal static class Program
             return 1;
         }
 
+        try
+        {
+            PayloadManifest.Verify("fes1.bin", fes);
+            PayloadManifest.Verify("uboot.bin", uboot);
+            PayloadManifest.Verify("boot.img", bootImg);
+            PayloadManifest.Verify("basehmods.tar", baseTar);
+            PayloadManifest.Verify("hakchi.hmod", hmod);
+        }
+        catch (Exception ex)
+        {
+            Error(ex.Message);
+            return 1;
+        }
+
         if (!WaitForFel()) return 1;
 
         Console.WriteLine($"{Dim}  memboot…{Reset}");
@@ -634,6 +650,17 @@ internal static class Program
 
     private static int RunInstall(CloverClient client, bool confirmed, string baseTar, string hmod)
     {
+        try
+        {
+            PayloadManifest.Verify("basehmods.tar", baseTar);
+            PayloadManifest.Verify("hakchi.hmod", hmod);
+        }
+        catch (Exception ex)
+        {
+            Error(ex.Message);
+            return 1;
+        }
+
         Console.WriteLine($"{Bold}Instalación de hakchi{Reset}");
         Console.WriteLine($"{Dim}  basehmods: {Path.GetFileName(baseTar)} · hmod: {Path.GetFileName(hmod)}{Reset}");
 
@@ -820,6 +847,16 @@ internal static class Program
         }
 
         var lastStage = "";
+        try
+        {
+            PayloadManifest.Verify("originals.tar", options.OriginalsTarPath);
+        }
+        catch (Exception ex)
+        {
+            Error(ex.Message);
+            return 1;
+        }
+
         Action<SyncProgress> progress = p =>
         {
             if (p.Stage == "upload" || p.Stage != lastStage || p.Percent >= 99)
@@ -1026,6 +1063,23 @@ internal static class Program
         {
             Error(ex.Message);
             return 2;
+        }
+        catch (Exception ex)
+        {
+            Error(ex.Message);
+            return 1;
+        }
+    }
+
+    private static int PayloadVerify()
+    {
+        var root = FindRepoRoot();
+        try
+        {
+            Console.WriteLine($"{Bold}Payloads SHA-256{Reset}  ({Path.Combine(root, "vendor")})");
+            foreach (var (name, sha) in PayloadManifest.VerifyVendor(root))
+                Console.WriteLine($"  {Green}OK{Reset} {name,-16} {Dim}{sha[..16]}…{Reset}");
+            return 0;
         }
         catch (Exception ex)
         {

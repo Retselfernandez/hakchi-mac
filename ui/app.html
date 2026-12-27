@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="hakchi-token" content="__HAKCHI_TOKEN__">
 <title>hakchi — Instalación</title>
 <link rel="icon" href="/logo.png">
 <style>
@@ -533,6 +534,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
+  const sessionToken = document.querySelector('meta[name="hakchi-token"]')?.content || '';
   const body = document.body;
   if (new URLSearchParams(location.search).has('app')) body.classList.add('app');
   const pct = $('#pct');
@@ -548,6 +550,7 @@
 
   let current = 'waiting';
   let partialDone = false;
+  let lastSyncRequest = null;
   let hasDevice = false;
   let usbStatus = 'none';
   let verified = false;
@@ -574,7 +577,7 @@
 
   function applyUsb(status, product) {
     usbStatus = status;
-    if (current === 'running' || current === 'done') return;
+    if (current === 'running' || current === 'done' || current === 'error') return;
 
     if (product) $('#metaRight').textContent = product;
 
@@ -644,30 +647,46 @@
 
     const running = state === 'running';
     const done = state === 'done';
+    const error = state === 'error';
 
     const sync = flowMode === 'sync';
-    $('#headTitle').textContent = done
-      ? (sync ? 'Juegos sincronizados' : partialDone ? 'Copia de seguridad lista' : 'Todo listo')
-      : running ? (sync ? 'Sincronizando juegos' : 'Instalando hakchi') : 'Conectar consola';
-    $('#headSub').textContent = done
-      ? (sync ? 'Biblioteca → consola · completado' : 'Paso 4 de 4 · completado')
-      : `Paso ${activeStep} de 4 · ${stepTitles[activeStep - 1]}`;
-    $('#eta').textContent = done ? 'completado' : (sync ? '≈ 30 s' : '≈ 2 min');
+    $('#headTitle').textContent = error
+      ? 'No se pudo completar'
+      : done
+        ? (sync ? 'Juegos sincronizados' : partialDone ? 'Copia de seguridad lista' : 'Todo listo')
+        : running ? (sync ? 'Sincronizando juegos' : 'Instalando hakchi') : 'Conectar consola';
+    $('#headSub').textContent = error
+      ? 'Revisa el mensaje y el registro'
+      : done
+        ? (sync ? 'Biblioteca → consola · completado' : 'Paso 4 de 4 · completado')
+        : `Paso ${activeStep} de 4 · ${stepTitles[activeStep - 1]}`;
+    $('#eta').textContent = error ? 'error' : done ? 'completado' : (sync ? '≈ 30 s' : '≈ 2 min');
 
-    $('#btnStart').hidden = state !== 'waiting';
+    $('#btnStart').hidden = !(state === 'waiting' || error);
     $('#btnCancel').hidden = !running;
     $('#btnBusy').hidden = !running;
     $('#btnInstall').hidden = !(done && partialDone);
     $('#btnFinish').hidden = !(done && !partialDone);
-    $('#btnLog').hidden = !done;
+    $('#btnLog').hidden = !(done || error);
+    if (error) {
+      $('#btnStart').textContent = 'Reintentar';
+    }
 
-    $('#warnText').textContent = done
-      ? (sync ? 'Juegos copiados a la partición de datos.' : 'Copia de seguridad guardada en dumps/.')
-      : running
-        ? (sync ? 'Sincroniza por Clovershell; el kernel no se modifica.' : 'Si se interrumpe, el kernel original se puede restaurar.')
-        : 'No hace falta ningún driver: macOS lo detecta directamente.';
+    $('#warnText').textContent = error
+      ? 'Se puede reintentar; no se ha dejado la consola a medias.'
+      : done
+        ? (sync ? 'Juegos copiados a la partición de datos.' : 'Copia de seguridad guardada en dumps/.')
+        : running
+          ? (sync ? 'Sincroniza por Clovershell; el kernel no se modifica.' : 'Si se interrumpe, el kernel original se puede restaurar.')
+          : 'No hace falta ningún driver: macOS lo detecta directamente.';
 
-    if (done) {
+    if (error) {
+      statusText.textContent = 'Error';
+      pill.classList.remove('connected');
+      body.classList.remove('device-on');
+      $('#hint').innerHTML = 'Revisa el mensaje y el registro; puedes reintentar cuando quieras.';
+      $('#note').textContent = 'No se ha escrito nada más allá de lo que indique el registro.';
+    } else if (done) {
       if (sync) {
         statusText.textContent = 'Sincronización completa';
         $('#hint').innerHTML = 'La consola se ha reiniciado; los juegos ya están en el menú.';
@@ -774,7 +793,7 @@
 
       case 'state':
         if (ev.flowMode) applyFlowMode(ev.flowMode);
-        if (ev.state === 'waiting') {
+        if (ev.state === 'waiting' || ev.state === 'error') {
           hasDevice = false;
           verified = false;
           pill.classList.remove('connected');
@@ -831,17 +850,36 @@
     };
   }
 
+  function apiHeaders(json) {
+    const headers = {};
+    if (sessionToken) headers['X-Hakchi-Token'] = sessionToken;
+    if (json) headers['Content-Type'] = 'application/json';
+    return headers;
+  }
+
   async function post(path, body) {
     try {
-      await fetch(path, {
+      const response = await fetch(path, {
         method: 'POST',
-        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        headers: apiHeaders(!!body),
         body: body ? JSON.stringify(body) : undefined
       });
+      if (!response.ok) {
+        const text = await response.text().catch(() => '');
+        console.error('POST', path, response.status, text);
+        toast('El servidor rechazó la petición (' + response.status + ')');
+      }
+      return response;
     } catch (err) { console.error(err); }
   }
 
-  $('#btnStart').addEventListener('click', () => post('/api/start'));
+  $('#btnStart').addEventListener('click', () => {
+    if (current === 'error' && flowMode === 'sync' && lastSyncRequest) {
+      post('/api/sync', lastSyncRequest);
+    } else {
+      post('/api/start');
+    }
+  });
   $('#btnVerify').addEventListener('click', () => post('/api/verify'));
 
   $('#btnInstall').addEventListener('click', () => { $('#modalInstall').hidden = false; });
@@ -1100,13 +1138,14 @@
   function saveSelection() {
     return fetch('/api/library/select', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: apiHeaders(true),
       body: JSON.stringify({ ids: [...lib.selected] })
     }).catch(err => console.error(err));
   }
 
   function openRoms() {
-    fetch('/api/library/open', { method: 'POST' }).catch(err => console.error(err));
+    fetch('/api/library/open', { method: 'POST', headers: apiHeaders(false) })
+      .catch(err => console.error(err));
   }
 
   function showView(view) {
@@ -1161,12 +1200,13 @@
     showView('install');
     applyFlowMode('sync');
     setScreen('waiting');
-    await post('/api/sync', {
+    lastSyncRequest = {
       confirm: true,
       folders: $('#modalFolders').checked ? 'auto' : 'none',
       maxPerFolder: 30,
       ids
-    });
+    };
+    await post('/api/sync', lastSyncRequest);
   });
   $('#libSearch').addEventListener('input', e => {
     lib.q = e.target.value;

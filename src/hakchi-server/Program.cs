@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using HakchiMac.Fel;
@@ -13,6 +15,7 @@ internal static class Program
     {
         var demo = args.Contains("--demo");
         var port = ParsePort(args) ?? 4789;
+        var sessionToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
         // El shell pasa su PID: si la app muere de golpe, el core no queda huérfano.
         var parentIndex = Array.IndexOf(args, "--parent");
@@ -65,6 +68,18 @@ internal static class Program
                         return;
                     }
                 }
+
+                var path = ctx.Request.Path.Value ?? "";
+                if (path.StartsWith("/api/", StringComparison.Ordinal))
+                {
+                    var provided = ctx.Request.Headers["X-Hakchi-Token"].ToString();
+                    if (!TokenEquals(provided, sessionToken))
+                    {
+                        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                        await ctx.Response.WriteAsync("forbidden token");
+                        return;
+                    }
+                }
             }
 
             await next();
@@ -72,9 +87,12 @@ internal static class Program
         var flow = new Flow(demo);
         var library = new LibraryService();
 
-        app.MapGet("/", () => Results.File(
-            Path.Combine(AppContext.BaseDirectory, "ui", "app.html"),
-            "text/html; charset=utf-8"));
+        app.MapGet("/", () =>
+        {
+            var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ui", "app.html"));
+            html = html.Replace("__HAKCHI_TOKEN__", sessionToken, StringComparison.Ordinal);
+            return Results.Content(html, "text/html; charset=utf-8");
+        });
 
         app.MapGet("/nes-front.png", () => Results.File(
             Path.Combine(AppContext.BaseDirectory, "ui", "nes-front.png"), "image/png"));
@@ -146,7 +164,10 @@ internal static class Program
         {
             if (!req.Confirm) return Results.BadRequest(new { error = "confirm required" });
             if (req.Ids is not null) library.SaveSelection(req.Ids);
-            flow.Sync(req, library.SelectedIds);
+            var selected = library.SelectedIds;
+            if (selected.Count == 0)
+                return Results.BadRequest(new { error = "selecciona al menos un juego" });
+            flow.Sync(req, selected);
             return Results.Ok(new { syncing = true });
         });
 
@@ -182,6 +203,13 @@ internal static class Program
 
         flow.StartWatcher();
         await app.RunAsync();
+    }
+
+    private static bool TokenEquals(string provided, string expected)
+    {
+        var a = Encoding.UTF8.GetBytes(provided);
+        var b = Encoding.UTF8.GetBytes(expected);
+        return a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
     }
 
     private static async Task Write(HttpContext ctx, string json)
@@ -437,6 +465,11 @@ internal sealed class Flow
             var fes = Payload(root, "fes1.bin", Path.Combine("vendor", "fes1.bin"));
             var uboot = Payload(root, "uboot.bin", Path.Combine("vendor", "hmod", "boot", "uboot.bin"));
             var boot = Payload(root, "boot.img", Path.Combine("vendor", "hmod", "boot", "boot-clover.img"));
+            var baseTar = Payload(root, "basehmods.tar", Path.Combine("vendor", "basehmods.tar"));
+            var hmod = Payload(root, "hakchi.hmod", Path.Combine("vendor", "hakchi.hmod"));
+            VerifyPayloads(
+                ("fes1.bin", fes), ("uboot.bin", uboot), ("boot.img", boot),
+                ("basehmods.tar", baseTar), ("hakchi.hmod", hmod));
 
             using (var fel = new Fel())
             {
@@ -493,9 +526,6 @@ internal sealed class Flow
                 RunCmd(client, "echo \"cf_update=y\" >> /hakchi/config");
                 RunCmd(client, "mkdir -p /hakchi/transfer/");
 
-                var baseTar = Payload(root, "basehmods.tar", Path.Combine("vendor", "basehmods.tar"));
-                var hmod = Payload(root, "hakchi.hmod", Path.Combine("vendor", "hakchi.hmod"));
-
                 Log("info", "install", "transfiriendo basehmods (11 MB)…");
                 UploadFile(client, baseTar, "tar -xvC /hakchi/transfer --exclude='./hakchi.hmod'");
                 SetProgress(60, "Transfiriendo módulos", "basehmods listo.", ["basehmods"]);
@@ -516,7 +546,7 @@ internal sealed class Flow
         catch (Exception ex)
         {
             Log("err", "install", ex.Message);
-            SetState("waiting", "No se pudo instalar", ex.Message);
+            SetState("error", "No se pudo instalar", ex.Message);
         }
     }
 
@@ -548,6 +578,20 @@ internal sealed class Flow
             SetStep(1, "active");
             Log("info", "sync", $"biblioteca → consola · {selectedIds.Length} juegos seleccionados");
 
+            if (_demo)
+            {
+                await RunSyncDemoAsync(selectedIds.Length, ct);
+                return;
+            }
+
+            var root = FindRepoRoot();
+            var fes = Payload(root, "fes1.bin", Path.Combine("vendor", "fes1.bin"));
+            var uboot = Payload(root, "uboot.bin", Path.Combine("vendor", "hmod", "boot", "uboot.bin"));
+            var boot = Payload(root, "boot.img", Path.Combine("vendor", "hmod", "boot", "boot-clover.img"));
+            var originalsTar = Payload(root, "originals.tar", Path.Combine("vendor", "originals.tar"));
+            VerifyPayloads(
+                ("fes1.bin", fes), ("uboot.bin", uboot), ("boot.img", boot), ("originals.tar", originalsTar));
+
             CloverClient? client = TryConnectClover(2, 400, ct);
 
             if (client is null)
@@ -569,11 +613,6 @@ internal sealed class Flow
                 Log("ok", "usb", "consola detectada en FEL · 1f3a:efe8");
                 SetStep(1, "done");
                 SetStep(2, "active");
-
-                var root = FindRepoRoot();
-                var fes = Payload(root, "fes1.bin", Path.Combine("vendor", "fes1.bin"));
-                var uboot = Payload(root, "uboot.bin", Path.Combine("vendor", "hmod", "boot", "uboot.bin"));
-                var boot = Payload(root, "boot.img", Path.Combine("vendor", "hmod", "boot", "boot-clover.img"));
 
                 using (var fel = new HakchiMac.Fel.Fel())
                 {
@@ -627,8 +666,6 @@ internal sealed class Flow
             using (client)
             {
                 Log("ok", "clover", "shell online");
-                var root = FindRepoRoot();
-                var originalsTar = Payload(root, "originals.tar", Path.Combine("vendor", "originals.tar"));
                 var folders = string.Equals(req.Folders, "none", StringComparison.OrdinalIgnoreCase)
                     ? SyncFolderMode.None
                     : SyncFolderMode.Auto;
@@ -679,11 +716,12 @@ internal sealed class Flow
         catch (OperationCanceledException)
         {
             Log("warn", "sync", "sincronización cancelada");
+            SetState("waiting", "Sincronización cancelada", "Pulsa Sincronizar de nuevo cuando quieras.");
         }
         catch (Exception ex)
         {
             Log("err", "sync", ex.Message);
-            SetState("waiting", "No se pudo sincronizar", ex.Message);
+            SetState("error", "No se pudo sincronizar", ex.Message);
         }
         finally
         {
@@ -693,6 +731,49 @@ internal sealed class Flow
                 _cts = null;
             }
         }
+    }
+
+    private async Task RunSyncDemoAsync(int selectedCount, CancellationToken ct)
+    {
+        SetState("running", "Sincronizando juegos (demo)", "Simulación sin consola: empaquetado, subida y reinicio.");
+        await Task.Delay(350, ct);
+        SetStep(1, "done");
+        SetStep(2, "done");
+        SetStep(3, "done");
+        Log("ok", "clover", "shell online (demo)");
+        SetStep(4, "active");
+
+        for (var i = 1; i <= 12; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            await Task.Delay(110, ct);
+            var pct = 10 + i * 6.5;
+            SetProgress(pct, i < 9 ? "Subiendo juegos" : "Guardando cambios",
+                i < 9 ? $"Tanda demo · {i * 3} archivos simulados" : "sync + desmontaje (demo)",
+                [$"{pct:0} %", $"{selectedCount} juegos seleccionados"]);
+            if (i == 4) Log("info", "sync", "tar -x -C /tmp/nandc/hakchi/games/nes-usa (demo)");
+            if (i == 9) Log("info", "sync", "sync; umount /tmp/nandc; reboot -f (demo)");
+        }
+
+        SetStep(4, "done");
+        SetProgress(100, "Sincronización completa",
+            $"{selectedCount} juegos añadidos · 30 originales · 0 carpetas (demo).",
+            [$"{selectedCount * 5} archivos", "4,8 MB", "incremental"]);
+        SetState("done", "Juegos sincronizados", "Demo: la consola se habría reiniciado en hakchi.");
+        Emit(new
+        {
+            type = "done",
+            flowMode = "sync",
+            summary = "Juegos sincronizados",
+            detail = $"{selectedCount} juegos añadidos (demo)"
+        });
+        Log("ok", "sync", $"sync demo completo · {selectedCount} juegos seleccionados");
+    }
+
+    private static void VerifyPayloads(params (string Name, string Path)[] payloads)
+    {
+        foreach (var (name, path) in payloads)
+            PayloadManifest.Verify(name, path);
     }
 
     private static CloverClient? TryConnectClover(int attempts, int delayMs, CancellationToken ct)
@@ -755,7 +836,7 @@ internal sealed class Flow
         catch (Exception ex)
         {
             Log("err", "error", ex.Message);
-            SetState("waiting", "No se pudo conectar", ex.Message);
+            SetState("error", "No se pudo conectar", ex.Message);
             ResetSteps();
         }
         finally

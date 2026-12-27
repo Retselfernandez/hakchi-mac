@@ -10,10 +10,10 @@
 | Grow / restore / verify | CLI implementado; `hakchi restore` añadido; grow y restore sin ensayar en la consola ya instalada | 65 % |
 | Sincronización de juegos (F2) | Sync NES validado en hardware: 39 juegos, incremental, limpieza, capacidad, reinicio y app; carpetas opcionales no probadas en pantalla; SNES pendiente | 85 % |
 | App (UI, estados, modal, sync, instalación) | Biblioteca/modal/sync integrados y probados en navegador; sync real desde la UI e instalación desde UI pendientes de ensayo en hardware | 85 % |
-| Seguridad y higiene | Host/Origin/CSP corregidos; faltan checksums y firma | 60 % |
-| QA / CI / distribución | Tests fake de Clover + tests del motor Sync; sin CI ni notarización | 50 % |
+| Seguridad y higiene | Host/Origin/CSP + token de sesión + manifiesto SHA-256; falta notarización | 85 % |
+| QA / CI / distribución | Clover.Tests + Sync.Tests + smoke CLI/servidor/UI + CI verde + zip release; falta notarización | 75 % |
 
-**Global: ~82 %** para un producto completo que instale hakchi y añada juegos.
+**Global: ~87 %** para un producto completo que instale hakchi y añada juegos.
 
 ## Validación en hardware (2026-12-27)
 
@@ -86,14 +86,34 @@ Verificado sin cambios:
 - Sin secretos ni credenciales en el repositorio.
 - Sin ROMs, carátulas ni dumps en el repositorio (`.gitignore` + biblioteca local).
 
+Implementado en la pasada sin consola:
+
+- [x] **Token de sesión** aleatorio por proceso (16 bytes) inyectado en
+      `app.html` al servir `/`; todo POST `/api/*` exige `X-Hakchi-Token`
+      (comparación en tiempo constante). Sin token/incorrecto → 403.
+- [x] **Manifiesto SHA-256** de los 6 payloads (`PayloadManifest`) verificado
+      antes de instalar/sincronizar y comprobable con `hakchi payload verify`.
+- [x] **Smoke tests**: `scripts/smoke-server.sh` (token, Origin, CSP, confirm,
+      selección vacía, sync demo con HOME aislado), `scripts/smoke-cli.sh`
+      y `scripts/check-ui.sh`; integrados en CI.
+
 Pendiente (defensa en profundidad):
 
-- [ ] Token de sesión aleatorio para POST destructivos (además de Host/Origin).
-- [ ] Manifiesto SHA-256 de los payloads (boot.img, boot-clover.img, hmods, fes1,
-      uboot) y verificación antes de instalar.
 - [ ] Firma Developer ID + notarización de la app; hoy es ad-hoc.
+- [ ] Revisión de dependencias/actualizaciones de GitHub Actions (Dependabot).
 
-## Plan para cerrar el ~18 % restante
+## Pasada sin consola (2026-12-27)
+
+- Token de sesión + manifiesto SHA-256 de payloads integrados y probados.
+- Estado de error con reintento, validación de selección vacía y flujo demo de
+  sync en la UI; Playwright verificó biblioteca (607 juegos, 9 seleccionados),
+  modal (carpetas desmarcadas) y sync demo hasta `done` sin errores de consola.
+- Scripts de humo CLI/servidor/UI y CI ampliada; ejecución local y en GitHub
+  Actions en verde.
+- Documentación nueva: guía de usuario, recuperación, compatibilidad y
+  actualización de desarrollo; script de release `.zip` + SHA-256.
+
+## Plan para cerrar el ~13 % restante
 
 1. ~~Validación F1 en hardware~~ ✅ hecho (instalación persistente).
 2. ~~F2 NES~~ ✅ validado en hardware (39 juegos, incremental, limpieza,
