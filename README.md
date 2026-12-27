@@ -264,6 +264,7 @@ dotnet run --project tests/Sync.Tests -c Release
 - [docs/RECOVERY.md](docs/RECOVERY.md) — recovery and stock restore
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) — mappers, regions and limits
 - [docs/CONSOLE_TESTS.md](docs/CONSOLE_TESTS.md) — hardware test plan (FEL, install, sync, SNES, FDS, saves, restore)
+- [docs/MEMORIA.md](docs/MEMORIA.md) — project memory / status log (Spanish)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — full development reference
 - [docs/index.html](docs/index.html) — bilingual landing page
 
