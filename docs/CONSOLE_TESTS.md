@@ -40,7 +40,7 @@ hub Ugreen y repetir.
 | T13 | `clover backup2` (getBackup2) | Clovershell | ☐ |
 | T14 | Errores/retries: cancelar, desconectar, timeout | NES Classic | ☐ |
 | T15 | Carpetas + sync real desde UI (combinado) | NES Classic | ☐ |
-| T16 | Splash propio (set/reset) y arranque visual | NES Classic | ☐ |
+| T16 | Splash propio (set/reset) y arranque visual | NES Classic | ✅ |
 
 ---
 
@@ -227,7 +227,11 @@ Evidencia/incidencias: ______________________________________________
 5. Si el splash se ve mal (colores/tamaño), anotar y revisar
    `ui/splash.png` (1280×720 PNG RGB).
 
-Evidencia/incidencias: ______________________________________________
+Evidencia/incidencias: **Validado 2026-12-27.** `hakchi splash set --reboot`
+aplicó `ui/splash.png` (1280×720, 376 KB, logo original intacto, “developed by
+Retsel”, sin subtítulo, URL de la landing); `wc -c` coincidió, reinicio y
+vuelta a `04e8:6863 classic` en ~12 s; confirmado visualmente por @Retsel.
+Pendiente únicamente probar `splash reset` en una pasada futura.
 
 ## Registro de incidencias y correcciones
 

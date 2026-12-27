@@ -152,7 +152,10 @@ Auditoría verificada con: `Clover.Tests`, `Sync.Tests` (incluye SNES/FDS/SHA),
   `hakchi.png`), sin modificar `hakchi.hmod` ni el kernel; validación PNG
   1280×720, comprobación de tamaño remoto, `sync`+`umount`, `--reboot`.
 - Tests unitarios de validación PNG y smoke CLI `splash set --dry-run`.
-  Pendiente de aplicar y ver en la consola (T16 de `CONSOLE_TESTS.md`).
+  **Aplicado y confirmado visualmente en la NES Classic (T16 ✅, 2026-12-27)**:
+  logo original intacto, crédito “developed by Retsel”, sin subtítulo, URL de
+  la landing; `reboot -f` devolvió la consola a `04e8:6863 classic`. Queda
+  pendiente probar `splash reset` en consola.
 
 ## Plan para cerrar el ~9 % restante
 
