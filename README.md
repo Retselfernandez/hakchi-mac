@@ -1,236 +1,243 @@
+<div align="center">
+
+[English](README.md) · [Español](README.es.md)
+
+<img src="docs/assets/logo.png" alt="hakchi-mac" width="150" />
+
 # hakchi-mac
 
-Port nativo a macOS del núcleo de [hakchi2 CE](https://github.com/TeamShinkansen/Hakchi2-CE),
-la herramienta que añade juegos a la NES/SNES Classic Mini.
+### Native macOS port of hakchi2 CE — FEL, Clovershell and a guided app
 
-desarrollado por **@Retsel**
+Connect a **NES Classic / SNES Classic** to your Mac over USB, verify it, back up
+its kernel and install hakchi — **no VM, no Windows, no kernel extensions**.
 
-Estado: **PoC (fase F0)**. Capa USB y protocolo FEL portados y compilando en
-Apple Silicon. Pendiente de validación contra hardware real.
+🌐 **Landing page:** https://retselfernandez.github.io/hakchi-mac/
+
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-F0565C)](LICENSE)
+[![Platform](https://img.shields.io/badge/macOS%2013%2B-Apple%20Silicon-0A0B0E?logo=apple&logoColor=white)](#-requirements)
+[![.NET](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)](#-requirements)
+[![USB](https://img.shields.io/badge/USB%20FEL-1F3A%3AEFE8-F0565C)](#-how-it-works)
+[![Tests](https://img.shields.io/badge/tests-Clover%20fake%20suite-3FD68C)](#-tests)
+[![Status](https://img.shields.io/badge/status-PoC%20%C2%B7%20F1%20pending%20hardware-F2B44B)](#-status)
+[![Web](https://img.shields.io/badge/web-landing-3FD68C)](https://retselfernandez.github.io/hakchi-mac/)
+
+<img src="docs/assets/nes-front.png" alt="NES Classic" width="420" />
+
+</div>
 
 ---
 
-## Requisitos
+## 📖 What is hakchi-mac?
 
-```sh
-brew install dotnet libusb
+[hakchi2 CE](https://github.com/TeamShinkansen/Hakchi2-CE) is the de-facto tool to
+add games to the NES/SNES Classic Mini, but it is **Windows-only** (WinForms +
+LibUsbDotNet). On Apple Silicon the usual workaround is a slow x86 Windows VM.
+
+**hakchi-mac** is a native macOS port of the core, plus a guided app:
+
+- **FEL over libusb** — the Allwinner boot ROM protocol, straight from macOS.
+- **Kernel backup** — reads the stock Android boot image from NAND (read-only).
+- **Clovershell** — the shell exposed by hakchi's RAM kernel, over raw USB bulk.
+- **Guided app** — a Swift/WKWebView shell with a local .NET server (SSE events):
+  live device state, LED feedback, library with covers, confirmation modal.
+
+> ⚠️ **Work in progress.** F0 (USB/FEL/verify/backup) is validated on real
+> hardware. The install path (F1) is implemented but **not yet validated on a
+> console**. Game sync (F2) is not implemented. See [Status](#-status) and
+> [docs/AUDIT.md](docs/AUDIT.md).
+
+---
+
+## 🚦 Status
+
+| Phase | What | State |
+|---|---|---|
+| **F0** | USB + FEL + board verification + kernel backup | ✅ Validated on hardware (`0x00166700`) |
+| **F0.5** | Live USB state (FEL / normal / none) + Verify button | ✅ Validated on hardware |
+| **F1** | Memboot, Clovershell, hmods transfer, `boot`, restore, grow, verify | 🟡 Implemented · pending hardware validation |
+| **F2** | Game sync (`.desktop`, covers, folders, saves, capacity) | ⏳ Pending |
+| **F3** | QA/CI, signing & notarization, docs | 🟡 Partial |
+
+Full plan: [docs/ROADMAP.md](docs/ROADMAP.md) · Audit & remaining work:
+[docs/AUDIT.md](docs/AUDIT.md).
+
+---
+
+## ✨ Features
+
+| | Feature | Detail |
+|---|---|---|
+| 🔌 | **Native FEL** | libusb + IOKit, no kext, no VM; Apple Silicon native |
+| 🧪 | **Board verification** | Reads `0x00166700` before touching anything |
+| 💾 | **Kernel backup** | 4 MB Android bootimg via one U-Boot command, byte-level progress |
+| 🐚 | **Clovershell client** | `ping`, `exec`, `stdin` with flow control, file upload |
+| 🧩 | **Install chain** | FEL → memboot → Clovershell → basehmods + `hakchi.hmod` → `boot` |
+| 🛟 | **Safety gates** | Backup required, explicit confirmation / `--yes`, restore command |
+| 📚 | **Library** | Cover gallery, 120-per-page pagination, mapper/region validation, selection |
+| 🖥️ | **Native app** | Swift WKWebView shell + local .NET server, SSE live updates |
+| 💡 | **Reactive LED** | The NES front LED goes green only after FEL is verified |
+| 🧪 | **Tests** | Fake USB transport validates Clovershell framing without hardware |
+
+---
+
+## 🧠 How it works
+
+```mermaid
+graph LR
+  APP["Swift app<br/>(WKWebView)"] -->|"SSE + HTTP 127.0.0.1"| SRV[".NET 11 server"]
+  CLI["hakchi CLI"] --> SRV
+  SRV --> FEL["FelLib port<br/>(FEL)"]
+  SRV --> CLV["Clovershell client"]
+  SRV --> LIB["ROM library + covers"]
+  FEL --> USB["libusb 1.0"]
+  CLV --> USB
+  USB --> CONSOLE["NES / SNES Classic<br/>1f3a:efe8"]
 ```
 
-- macOS 13+ (probado en macOS 26.6.1, Apple M2)
-- .NET 11 SDK
-- libusb 1.0.30
+<details>
+<summary><b>Project layout</b></summary>
 
-No hace falta kext, driver ni VM: libusb accede al dispositivo por IOKit.
+```
+src/HakchiMac.Usb/          libusb P/Invoke, device enumeration, bulk transport
+src/HakchiMac.Fel/          FEL port (verify, read/write memory, U-Boot commands)
+src/HakchiMac.Clovershell/  Clovershell client (exec, stdin, flow control)
+src/hakchi-server/          HTTP + SSE server, install flow, ROM library
+src/hakchi-cli/             CLI: usb · fel · clover · install
+ui/                         Swift shell, app.html, logo, NES render
+tests/Clover.Tests/         Fake transport tests
+vendor/                     GPL payloads (fes1, uboot, boot.img, hmods)
+docs/                       Landing page, roadmap, audit, development notes
+```
 
-## Compilar y ejecutar
+</details>
 
-```sh
+---
+
+## 📋 Requirements
+
+- **macOS 13+** (developed and tested on macOS 26, Apple Silicon M2)
+- **.NET 11 SDK** and **libusb 1.0** (`brew install dotnet libusb`)
+- **Xcode Command Line Tools** (to compile the Swift shell)
+- A **USB-C hub / adapter with USB-A data ports** if your Mac has no USB-A
+- A **micro-USB data cable** (not charge-only) and 5 V power for the console
+- An original **kernel backup** before any write
+
+---
+
+## 🚀 Quick start
+
+```bash
+brew install dotnet libusb
+
+# Build the CLI and run the tests
 ./build.sh
+dotnet run --project tests/Clover.Tests -c Release
+
+# Detect the console (FEL mode: hold Reset, power on, release)
 ./hakchi usb list
 ./hakchi fel info
+
+# Back up the stock kernel (read-only)
+./scripts/dump-kernel.sh
 ```
 
-## Comandos
+Native app:
 
-| Comando | Qué hace |
+```bash
+./scripts/build-app.sh      # Swift shell + self-contained .NET core + icon
+./scripts/run-app.sh        # real mode (requires a console)
+./scripts/run-app.sh --demo # simulated flow, no console
+```
+
+---
+
+## 🛠️ CLI
+
+| Command | What it does |
 |---|---|
-| `./hakchi usb list` | Enumera dispositivos USB y marca el `1f3a:efe8` |
-| `./hakchi usb watch` | Espera y avisa cuando aparece la consola en modo FEL |
-| `./hakchi fel info` | Abre la consola, verifica el board ID y muestra el resultado |
-| `./hakchi fel dump --fes F --uboot U --out X` | Lee la flash (solo lectura) |
-| `./scripts/dump-kernel.sh` | Atajo: vuelca la partición de kernel con los payloads correctos |
+| `hakchi usb list` / `watch` | Enumerate USB devices / wait for FEL |
+| `hakchi fel info` | Verify the board ID (read-only) |
+| `hakchi fel dump --fes F --uboot U --out file` | Read the kernel partition |
+| `hakchi fel memboot --boot B --fes F --uboot U` | Boot a RAM kernel (`boota`) |
+| `hakchi install [--yes]` | Full chain: FEL → memboot → Clovershell → hmods → boot |
+| `hakchi clover ping` / `exec "cmd"` / `upload L R` | Clovershell access |
+| `hakchi clover check-kernel <img>` | Upload + validate, no flash |
+| `hakchi clover flash-kernel <img> --yes` | Write kernel (`sntool` + `flashBoot2`) |
+| `hakchi clover grow [--yes]` | `sunxi-part grow` dry-run / apply |
+| `hakchi clover verify` | Post-install status (`uname`, `df`, version) |
 
-## Checklist para la primera conexión
+`--yes` is required for every destructive action. Without it, commands stop
+before writing NAND.
 
-1. Consola **apagada**, cable micro-USB de datos directo al Mac (sin hub).
-2. `./hakchi usb watch`
-3. Mantener pulsado **Reset** y encender la consola.
-4. Esperar `FEL detectado`.
-5. `./hakchi fel info` → debe imprimir `Board ID: 0x00166700`.
-6. `./scripts/dump-kernel.sh` → backup del kernel original (solo lectura).
-7. **No escribir nada** hasta validar el dump y tener copia fuera del Mac.
+---
 
-Si el paso 5 falla:
+## 🛡️ Safety
 
-- `error: bulk read (...) LIBUSB_ERROR_TIMEOUT` → el dispositivo no está en FEL;
-  repite el encendido con Reset.
-- `LIBUSB_ERROR_ACCESS` → otro proceso tiene el dispositivo; cierra hakchi y
-  prueba de nuevo (o `sudo` como último recurso).
-- Endpoints distintos de `0x82/0x01` → la consola está en modo burn, no FEL.
+1. **Backup first.** The install path refuses to run without a backup in
+   `~/Documents/hakchi/dumps/kernel-*.bin`.
+2. **Explicit confirmation.** The app shows a modal; the CLI requires `--yes`.
+3. **FEL is volatile.** `memboot` only writes RAM — unplugging the console
+   returns to the stock firmware.
+4. **Restore.** `hakchi clover flash-kernel <stock dump> --yes` writes the
+   original kernel back.
+5. **Never unplug** while the console is flashing.
 
-## Arquitectura
+---
 
-```
-src/HakchiMac.Usb/    P/Invoke a libusb-1.0 + enumeración + transporte bulk
-src/HakchiMac.Fel/    FelLib portado (FEL: verify, read/write memory, uboot cmds)
-src/hakchi-server/    servidor local (HTTP + SSE) y flujo de instalación
-src/hakchi-cli/       CLI (usb / fel / clover / install)
-src/HakchiMac.Clovershell/  cliente Clovershell (exec, stdin, upload)
-tests/                tests con transporte USB falso
-vendor/               payloads GPL (fes1, uboot, boot.img, hmods)
-Hakchi2-CE/, FelLib/  clones upstream de referencia (NO incluidos en el repo)
-```
+## 🎮 Library & ROMs
 
-El único cambio respecto a FelLib es la capa USB: `LibUsbDotNet` (Windows) se
-sustituye por `HakchiMac.Usb.IUsbTransport` sobre libusb-1.0.
+- Local folders: `~/Documents/hakchi/roms/nes` and `~/Documents/hakchi/roms/snes`
+- Covers: `~/Documents/hakchi/roms/covers/<rom-basename>.jpg|png`
+- **No ROMs, covers or dumps are included in this repository** (`.gitignore`
+  blocks ROM extensions and folders).
+- Only use dumps of cartridges you own, or homebrew / public-domain ROMs.
 
-## Biblioteca de ROMs
+The app validates NES iNES headers and mappers (0, 1, 2, 3, 4, 5, 7, 9, 10, 86,
+87, 184, FDS) and flags PAL and unsupported mappers. SNES ROMs need a SNES target
+or RetroArch cores on a NES Classic.
 
-La app no descarga ni incluye ROMs. Indexa los archivos que tú aportas:
+---
 
-```
-~/Documents/hakchi/roms/nes/    .nes · .fds
-~/Documents/hakchi/roms/snes/   .sfc · .smc
-```
+## 🔒 Security
 
-Desde la pestaña **Biblioteca**:
+- Server binds **127.0.0.1 only**, with **Host allowlist** and **Origin check**
+  on POST, plus CSP / `nosniff` / frame-deny headers.
+- No telemetry and no outbound network calls from the app.
+- See [docs/AUDIT.md](docs/AUDIT.md) for the audit, fixes and pending hardening
+  (session token, payload SHA-256 manifest, notarization).
 
-- **Escanear** relee las carpetas y detecta juegos.
-- Vista de **carátulas** (por defecto) o de lista.
-- Carátulas: se buscan en `roms/covers/<nombre-del-rom>.png` (también `.jpg/.webp/.gif`)
-  o junto al propio ROM. Si no hay imagen, se genera una portada con el monograma.
-- **Abrir carpeta** abre Finder en la raíz de ROMs.
-- Filtros por plataforma, búsqueda y "solo compatibles".
-- Para NES se lee la cabecera iNES y se valida el **mapper** (0,1,2,3,4,5,7,9,10,86,87,184 y FDS).
-- Las ROMs PAL se marcan como no recomendadas.
-- La barra de capacidad usa 384 MB menos 30 MB reservados para save-states.
-- La selección se guarda en `~/Library/Application Support/hakchi/selection.json`
-  y queda lista para el sync de F2.
+---
 
-Solo es legítimo usar volcados de cartuchos que poseas, o ROMs homebrew /
-de dominio público (itch.io, nesdev, romhacking). No se incluye ninguna ROM
-en el repositorio ni en la app.
+## 🧪 Tests
 
-### Contenido de prueba (homebrew / PD)
-
-La biblioteca local se pobló con 7 ROMs legales de [PDRoms](https://pdroms.de):
-
-| Plataforma | Juego | Autor | Tamaño |
-|---|---|---|---|
-| NES | 2048 | tsone | 16 KB |
-| NES | Alter Ego | Shiru | 40 KB |
-| NES | Blade Buster | High Level Challenge | 384 KB |
-| NES | Streemerz | Faux Game Company | 128 KB |
-| SNES | Astrohawk | — | 768 KB |
-| SNES | N-Warp Daisakusen | d4s | 2,0 MB |
-| SNES | Skipp and Friends | — | 1,0 MB |
-
-No son juegos comerciales y **no deben commitearse** en el repositorio; viven
-solo en `~/Documents/hakchi/roms`. Cada autor conserva su licencia.
-
-Ojo: las ROMs de SNES están validadas como archivo, pero en una **NES Classic**
-necesitan un core de RetroArch para arrancar. El flag "compatible" tendrá que
-ser consciente del modelo de consola en F2.
-
-
-### Set curado importado
-
-Desde `~/Downloads/roms` (volcado completo de 2,19 GB) se filtró a
-`roms/nes/us-curated/`:
-
-- 598 juegos tras limpieza · ~125 MB
-- NES válido, mapper soportado, región US
-- sin bad dumps, overdumps, alternates, prototipos, hacks, traducciones ni unlicensed
-- deduplicado por SHA1 + título
-
-Total en la biblioteca: 605 (598 + 7 homebrew), sin títulos repetidos.
-Los 76 descartes (bad dumps, traducciones y revisiones duplicadas) están en
-`roms/_cuarentena/` con `_informe.csv`; se pueden restaurar moviéndolos de vuelta.
-
-Limpieza reproducible: `python3 scripts/dedupe-roms.py --dry-run` / sin flag. La galería pagina de 120 en 120
-y tiene "Seleccionar todo" sobre el filtro activo. Seleccionar los 674 + los 4
-homebrew deja 678 juegos, dentro del límite práctico del shell (~700).
-
-
-### Icono y marca
-
-`ui/logo.png` (pixel art de @Retsel) se usa en tres sitios:
-
-- Icono de la app: `scripts/build-app.sh` genera `AppIcon.iconset` + `AppIcon.icns`
-  y lo declara en `Info.plist` (`CFBundleIconFile`).
-- Bloque de crédito del rail (38 px).
-- Estado vacío de la Biblioteca (92 px, `image-rendering: pixelated`).
-- Favicon de la versión web.
-
-El PNG original es 570×580; el slot de 1024 px del icono se escala, así que si
-alguna vez hay un master de 1024 se cambia solo `ui/logo.png` y se recompila.
-
-## Hallazgos técnicos
-
-- FEL: `VID 0x1F3A / PID 0xEFE8`, endpoints `0x82` (IN) y `0x01` (OUT).
-- Board ID esperado: `0x00166700` (Allwinner R16 de la NES/SNES Classic).
-- El modo "burn" usa endpoints `0x81/0x02`.
-- La sincronización de juegos va por **USB bulk crudo** (`ClovershellConnection.cs`),
-  no por red. Sin driver ni RNDIS.
-- Memboot: sube `boot.img` a `0x7400000` y ejecuta `boota`; para escribir en DRAM
-  hace falta `fes1.bin` (está en el repo) y `uboot.bin` (está en el hmod).
-- `fes1.bin` → `vendor/fes1.bin`
-- `uboot.bin` y `boot.img` → `vendor/hmod/boot/` (extraídos del hmod de hakchi)
-
-## Licencia
-
-El proyecto completo se distribuye bajo **GPL-3.0** (ver `LICENSE` y `NOTICE`).
-El código portado deriva de FelLib / hakchi2 CE, que son **GPL-3.0**. Cualquier
-distribución de este port debe ser GPL-3.0 y publicar el código. Ver `LICENSE`
-del upstream antes de decidir el modelo de producto.
-
-## Roadmap
-
-- [x] **F0** USB + FEL verify (pendiente hardware)
-- [ ] **F1** dump del kernel original + memboot + escritura de NAND (probar en consola de repuesto)
-- [x] **F2 (base)** biblioteca, validación de mappers y selección de juegos
-- [ ] **F2 (resto)** Clovershell + sincronización real de la selección
-- [x] **F3 (base)** UI híbrida webview + progreso en vivo + cascarón nativo
-- [ ] **F3 (resto)** icono, firma Developer ID, notarización, estados de error
-
-## Pendiente / deuda
-
-- Consolidar el binding de libusb (se usó un `felprobe` temporal, ya retirado).
-- Manejo de reconexión tras `RunUbootCmd` (el dispositivo reenumera).
-- Tests con un transporte falso para el framing FEL.
-
-## UI
-
-La app es un híbrido: el core .NET sirve la interfaz y emite eventos por SSE,
-y un cascarón Swift (WKWebView) la muestra en una ventana nativa.
-
-```
-ui/HakchiShell.swift     ventana nativa + lanzador del core
-ui/app.html              interfaz real (data-driven, sin valores hardcodeados)
-ui/mockup.html           prototipo de diseño con estados de demo
-src/hakchi-server/       HTTP + SSE + flujo de instalación
+```bash
+export DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec
+dotnet run --project tests/Clover.Tests -c Release
 ```
 
-### Ejecutar
+The fake USB transport emulates `PING`, `EXEC_NEW_RESP`, `STDOUT`, `STDERR`,
+`RESULT` and `FLOW_STAT`, validating framing, threads, sessions and exit codes.
 
-```sh
-./scripts/build-app.sh       # compila shell + publica el core self-contained
-./scripts/run-app.sh --demo  # abre la app con el flujo simulado
-./scripts/run-app.sh         # modo real (requiere consola)
-```
+---
 
-También se puede abrir la UI en el navegador, sin cascarón:
+## 📚 Documentation
 
-```sh
-dotnet run --project src/hakchi-server -c Release -- --demo
-open http://127.0.0.1:4789
-```
+- [docs/ROADMAP.md](docs/ROADMAP.md) — phases and technical notes
+- [docs/AUDIT.md](docs/AUDIT.md) — functionality, security, completeness and plan
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — full development reference
+- [docs/index.html](docs/index.html) — bilingual landing page
 
-### Protocolo de eventos
+---
 
-`GET /events` (SSE) emite JSON con `type`:
+## 📄 License & credits
 
-| Tipo | Payload |
-|---|---|
-| `snapshot` | estado completo al conectar (steps, progreso, logs) |
-| `state` | `waiting` / `running` / `done` |
-| `step` | `index`, `status` (`pending`/`active`/`done`) |
-| `progress` | `percent`, `title`, `desc`, `chips[]` |
-| `log` | `level`, `tag`, `message`, `time` |
-| `device` | `board` |
-| `done` | `summary`, `detail` |
+**GPL-3.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-Acciones: `POST /api/start`, `POST /api/cancel`, `GET /api/snapshot`.
+- Ported from [hakchi2 CE](https://github.com/TeamShinkansen/Hakchi2-CE) and
+  [FelLib](https://github.com/TeamShinkansen/FelLib) (GPL-3.0).
+- Vendored payloads in `vendor/` come from hakchi2 CE v3.9.3 (GPL-3.0).
+- Logo and original work: **@Retsel**.
 
-Las capturas de pantalla son artefactos locales de desarrollo y no se incluyen
-en el repositorio.
+<div align="center">
+<sub>Desarrollado por <b>@Retsel</b> · GPL-3.0 · made on macOS</sub>
+</div>

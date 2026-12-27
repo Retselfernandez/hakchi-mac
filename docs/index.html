@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hakchi-mac — Port nativo a macOS de hakchi2 CE</title>
+<meta name="description" content="Port nativo a macOS de hakchi2 CE: FEL, Clovershell y una app guiada para NES/SNES Classic. Sin VM, sin Windows.">
+<link rel="icon" href="assets/logo.png">
+<meta property="og:title" content="hakchi-mac — hakchi para macOS">
+<meta property="og:description" content="FEL, Clovershell y una app guiada para NES/SNES Classic, nativo en Apple Silicon.">
+<meta property="og:image" content="assets/install.jpg">
+<style>
+  :root{
+    --bg:#0A0B0E; --bg2:#101218; --panel:rgba(255,255,255,.035); --line:rgba(255,255,255,.09);
+    --text:#EDEFF3; --muted:#9AA0AC; --dim:#6B7280; --red:#F0565C; --red2:#C9383F;
+    --green:#3FD68C; --amber:#F2B44B; --purple:#8E7BC0;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",sans-serif;
+    background:
+      radial-gradient(900px 500px at 12% -8%, rgba(240,86,92,.16), transparent 60%),
+      radial-gradient(800px 500px at 100% 35%, rgba(63,214,140,.07), transparent 60%),
+      linear-gradient(180deg,#0C0E12,var(--bg));
+    color:var(--text); -webkit-font-smoothing:antialiased; line-height:1.6;
+  }
+  a{color:inherit}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+
+  /* nav */
+  nav{position:sticky;top:0;z-index:50;background:rgba(10,11,14,.72);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+  .navin{display:flex;align-items:center;gap:14px;height:64px}
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+  .brand img{width:34px;height:34px;border-radius:9px;image-rendering:pixelated;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+  .brand b{font-size:17px;font-weight:700;letter-spacing:-.3px}
+  .brand b span{color:var(--red)}
+  .brand small{font-size:10px;letter-spacing:1.4px;color:var(--dim);text-transform:uppercase}
+  .navlinks{display:flex;gap:4px;margin-left:18px}
+  .navlinks a{text-decoration:none;font-size:12.5px;color:var(--muted);padding:7px 10px;border-radius:8px}
+  .navlinks a:hover{color:var(--text);background:rgba(255,255,255,.05)}
+  .navright{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .lang{display:flex;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:8px;padding:3px}
+  .lang button{appearance:none;border:0;background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:600;padding:4px 9px;border-radius:6px;cursor:pointer}
+  .lang button.on{background:rgba(255,255,255,.1);color:var(--text)}
+  .gh{text-decoration:none;font-size:12px;font-weight:600;padding:8px 12px;border-radius:9px;background:linear-gradient(180deg,#F46065,#D43A41);color:#fff;box-shadow:0 6px 18px rgba(212,58,65,.28)}
+  .gh:hover{filter:brightness(1.07)}
+
+  /* hero */
+  .hero{padding:72px 0 48px;display:grid;grid-template-columns:1.08fr .92fr;gap:48px;align-items:center}
+  .pill{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;color:#F6C36B;background:rgba(242,180,75,.1);border:1px solid rgba(242,180,75,.35);padding:6px 12px;border-radius:999px}
+  .pill i{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 10px rgba(242,180,75,.8)}
+  h1{font-size:56px;line-height:1.04;letter-spacing:-2px;font-weight:700;margin:18px 0 14px}
+  h1 span{color:var(--red)}
+  .lead{font-size:16.5px;color:var(--muted);max-width:540px}
+  .cta{display:flex;gap:10px;margin-top:26px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-size:13px;font-weight:600;padding:11px 16px;border-radius:10px;transition:.15s}
+  .btn.primary{background:linear-gradient(180deg,#F46065,#D43A41);color:#fff;box-shadow:0 8px 24px rgba(212,58,65,.3)}
+  .btn.primary:hover{filter:brightness(1.07)}
+  .btn.ghost{border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text)}
+  .btn.ghost:hover{background:rgba(255,255,255,.07)}
+  .meta{display:flex;gap:18px;margin-top:24px;font-size:11.5px;color:var(--dim);flex-wrap:wrap}
+  .meta b{color:var(--muted);font-weight:600}
+
+  .device{
+    position:relative;border:1px solid rgba(63,214,140,.28);border-radius:18px;padding:26px 18px 20px;
+    background:
+      radial-gradient(300px 160px at 50% 45%, rgba(63,214,140,.1), transparent 70%),
+      linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));
+    box-shadow:0 40px 100px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .ns{position:relative;width:88%;margin:0 auto}
+  .ns img{width:100%;display:block;filter:drop-shadow(0 18px 20px rgba(0,0,0,.55))}
+  .led{position:absolute;left:14.03%;top:72.5%;width:1.7%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:#43E39A;box-shadow:0 0 6px rgba(67,227,154,.95),0 0 18px rgba(67,227,154,.5)}
+  .chip{display:inline-flex;align-items:center;gap:8px;margin:18px auto 0;font-size:11px;font-weight:600;color:#6EE7AE;background:rgba(63,214,140,.1);border:1px solid rgba(63,214,140,.35);padding:5px 10px;border-radius:999px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .chip i{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(63,214,140,.9)}
+  .devicewrap{display:flex;flex-direction:column;align-items:center}
+
+  /* sections */
+  section{padding:56px 0}
+  .kicker{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:var(--red);font-weight:700}
+  h2{font-size:32px;letter-spacing:-1px;font-weight:700;margin:8px 0 10px}
+  .sub{color:var(--muted);font-size:14.5px;max-width:640px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card .ico{font-size:20px;margin-bottom:8px}
+  .card h3{font-size:14px;font-weight:650;margin-bottom:5px}
+  .card p{font-size:12.5px;color:var(--muted);line-height:1.55}
+
+  .status{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:26px}
+  .row{display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .dot{width:9px;height:9px;border-radius:50%;margin-top:6px;flex:0 0 auto}
+  .dot.ok{background:var(--green);box-shadow:0 0 10px rgba(63,214,140,.7)}
+  .dot.wip{background:var(--amber);box-shadow:0 0 10px rgba(242,180,75,.6)}
+  .dot.todo{background:#4B5563}
+  .row b{display:block;font-size:13px;font-weight:650}
+  .row span{font-size:12px;color:var(--muted)}
+  .bar{height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;margin-top:20px;max-width:420px}
+  .bar i{display:block;height:100%;width:55%;background:linear-gradient(90deg,var(--red2),var(--red));border-radius:99px}
+  .barlabel{font-size:11px;color:var(--dim);margin-top:6px}
+
+  .shots{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:26px}
+  .shot{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#0D0F13;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+  .shot img{width:100%;display:block}
+  .shot figcaption{font-size:11.5px;color:var(--muted);padding:10px 14px;border-top:1px solid var(--line)}
+
+  .arch{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:28px}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;text-align:center;min-width:130px}
+  .box b{display:block;font-size:12.5px}
+  .box span{font-size:10.5px;color:var(--dim)}
+  .box.red{border-color:rgba(240,86,92,.45)}
+  .box.green{border-color:rgba(63,214,140,.4)}
+  .arrow{color:var(--dim);font-size:16px}
+
+  .code{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-top:22px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.9;color:#C9CDD6;overflow:auto}
+  .code .c{color:var(--dim)}
+  .code .g{color:var(--green)}
+
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
+  .checks{list-style:none;display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--muted)}
+  .checks li{display:flex;gap:10px;align-items:flex-start}
+  .checks li::before{content:"✓";color:var(--green);font-weight:700}
+  .checks.warn li::before{content:"!";color:var(--amber)}
+
+  footer{border-top:1px solid var(--line);padding:34px 0 44px;margin-top:30px}
+  .foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .foot img{width:40px;height:40px;border-radius:10px;image-rendering:pixelated}
+  .foot small{color:var(--dim);font-size:11.5px}
+  .foot .who{color:var(--muted);font-weight:600}
+  .foot nav{margin-left:auto;position:static;background:none;border:0;display:flex;gap:14px}
+  .foot nav a{font-size:11.5px;color:var(--muted);text-decoration:none}
+  .foot nav a:hover{color:var(--text)}
+
+  @media (max-width:900px){
+    .hero{grid-template-columns:1fr;padding-top:48px}
+    h1{font-size:42px}
+    .grid3{grid-template-columns:1fr 1fr}
+    .navlinks{display:none}
+  }
+  @media (max-width:620px){
+    .grid3,.status,.shots,.two{grid-template-columns:1fr}
+    h1{font-size:36px}
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap navin">
+    <a class="brand" href="#top">
+      <img src="assets/logo.png" alt="">
+      <b>hakchi<span>.</span></b><small>macOS</small>
+    </a>
+    <div class="navlinks">
+      <a href="#features" data-es="Características" data-en="Features">Características</a>
+      <a href="#status" data-es="Estado" data-en="Status">Estado</a>
+      <a href="#shots" data-es="Capturas" data-en="Screenshots">Capturas</a>
+      <a href="#security" data-es="Seguridad" data-en="Security">Seguridad</a>
+    </div>
+    <div class="navright">
+      <div class="lang">
+        <button class="langbtn on" data-lang="es">ES</button>
+        <button class="langbtn" data-lang="en">EN</button>
+      </div>
+      <a class="gh" href="https://github.com/Retselfernandez/hakchi-mac">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <span class="pill"><i></i><span data-es="En desarrollo · F1 pendiente de hardware" data-en="Work in progress · F1 pending hardware">En desarrollo · F1 pendiente de hardware</span></span>
+      <h1 data-es="hakchi para <span>macOS</span>" data-en="hakchi for <span>macOS</span>">hakchi para <span>macOS</span></h1>
+      <p class="lead" data-es="Port nativo de hakchi2 CE: conecta tu NES o SNES Classic por USB, verifícala, haz backup de su kernel e instala hakchi. Sin VM, sin Windows y sin extensiones de kernel." data-en="Native port of hakchi2 CE: connect your NES or SNES Classic over USB, verify it, back up its kernel and install hakchi. No VM, no Windows, no kernel extensions.">Port nativo de hakchi2 CE: conecta tu NES o SNES Classic por USB, verifícala, haz backup de su kernel e instala hakchi. Sin VM, sin Windows y sin extensiones de kernel.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/Retselfernandez/hakchi-mac" data-es="Ver en GitHub" data-en="View on GitHub">Ver en GitHub</a>
+        <a class="btn ghost" href="#status" data-es="Estado del proyecto" data-en="Project status">Estado del proyecto</a>
+      </div>
+      <div class="meta">
+        <span><b>GPL-3.0</b></span>
+        <span><b>Apple Silicon</b> · macOS 13+</span>
+        <span><b>.NET 11</b> + Swift</span>
+        <span><b>libusb 1.0</b></span>
+      </div>
+    </div>
+    <div class="device">
+      <div class="devicewrap">
+        <div class="ns">
+          <img src="assets/nes-front.png" alt="NES Classic">
+          <span class="led"></span>
+        </div>
+        <span class="chip"><i></i>FEL · 0x00166700</span>
+      </div>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="kicker" data-es="Qué hace" data-en="What it does">Qué hace</div>
+      <h2 data-es="Todo el poder de hakchi, nativo en tu Mac" data-en="All of hakchi's power, native on your Mac">Todo el poder de hakchi, nativo en tu Mac</h2>
+      <p class="sub" data-es="El núcleo de hakchi2 CE portado a .NET 11 + libusb, con una app nativa que guía el proceso paso a paso." data-en="The hakchi2 CE core ported to .NET 11 + libusb, with a native app that guides the process step by step.">El núcleo de hakchi2 CE portado a .NET 11 + libusb, con una app nativa que guía el proceso paso a paso.</p>
+      <div class="grid3">
+        <div class="card"><div class="ico">🔌</div><h3 data-es="FEL nativo" data-en="Native FEL">FEL nativo</h3><p data-es="Protocolo FEL de Allwinner por libusb + IOKit. Sin kext, sin driver y sin VM." data-en="Allwinner FEL protocol over libusb + IOKit. No kext, no driver, no VM.">Protocolo FEL de Allwinner por libusb + IOKit. Sin kext, sin driver y sin VM.</p></div>
+        <div class="card"><div class="ico">🧪</div><h3 data-es="Verificación de board" data-en="Board verification">Verificación de board</h3><p data-es="Lee 0x00166700 y confirma que es una NES/SNES Classic antes de tocar nada." data-en="Reads 0x00166700 and confirms it is a NES/SNES Classic before touching anything.">Lee 0x00166700 y confirma que es una NES/SNES Classic antes de tocar nada.</p></div>
+        <div class="card"><div class="ico">💾</div><h3 data-es="Backup del kernel" data-en="Kernel backup">Backup del kernel</h3><p data-es="4 MB de Android bootimg con un solo comando de U-Boot y progreso por bytes." data-en="4 MB Android bootimg with a single U-Boot command and byte-level progress.">4 MB de Android bootimg con un solo comando de U-Boot y progreso por bytes.</p></div>
+        <div class="card"><div class="ico">🐚</div><h3 data-es="Clovershell" data-en="Clovershell">Clovershell</h3><p data-es="Cliente propio: ping, exec, stdin con control de flujo y subida de archivos." data-en="Custom client: ping, exec, stdin with flow control and file upload.">Cliente propio: ping, exec, stdin con control de flujo y subida de archivos.</p></div>
+        <div class="card"><div class="ico">🧩</div><h3 data-es="Instalación guiada" data-en="Guided install">Instalación guiada</h3><p data-es="FEL → memboot → Clovershell → hmods → boot, con confirmación explícita antes de escribir." data-en="FEL → memboot → Clovershell → hmods → boot, with explicit confirmation before writing.">FEL → memboot → Clovershell → hmods → boot, con confirmación explícita antes de escribir.</p></div>
+        <div class="card"><div class="ico">📚</div><h3 data-es="Biblioteca con carátulas" data-en="Cover library">Biblioteca con carátulas</h3><p data-es="Galería seleccionable, paginada, con validación de mapper y región, y barra de capacidad." data-en="Selectable, paginated gallery with mapper and region validation, and a capacity bar.">Galería seleccionable, paginada, con validación de mapper y región, y barra de capacidad.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="status">
+    <div class="wrap">
+      <div class="kicker" data-es="Estado" data-en="Status">Estado</div>
+      <h2 data-es="Desarrollo honesto, fase a fase" data-en="Honest, phase-by-phase development">Desarrollo honesto, fase a fase</h2>
+      <p class="sub" data-es="Nada se escribe en la consola hasta que la fase correspondiente está probada." data-en="Nothing is written to the console until the corresponding phase has been tested.">Nada se escribe en la consola hasta que la fase correspondiente está probada.</p>
+      <div class="status">
+        <div class="row"><span class="dot ok"></span><div><b data-es="F0 · USB, FEL, verificación y backup" data-en="F0 · USB, FEL, verification and backup">F0 · USB, FEL, verificación y backup</b><span data-es="Validado en una NES Classic real (board 0x00166700)." data-en="Validated on a real NES Classic (board 0x00166700).">Validado en una NES Classic real (board 0x00166700).</span></div></div>
+        <div class="row"><span class="dot ok"></span><div><b data-es="F0.5 · Estado en vivo y verificar" data-en="F0.5 · Live state and verify">F0.5 · Estado en vivo y verificar</b><span data-es="Detecta FEL / modo normal / sin consola y pinta el LED." data-en="Detects FEL / normal mode / no console and drives the LED.">Detecta FEL / modo normal / sin consola y pinta el LED.</span></div></div>
+        <div class="row"><span class="dot wip"></span><div><b data-es="F1 · Instalación" data-en="F1 · Installation">F1 · Instalación</b><span data-es="Memboot, Clovershell, transferencia de hmods, boot, restore, grow y verify. Implementado; pendiente de validar en hardware." data-en="Memboot, Clovershell, hmod transfer, boot, restore, grow and verify. Implemented; pending hardware validation.">Memboot, Clovershell, transferencia de hmods, boot, restore, grow y verify. Implementado; pendiente de validar en hardware.</span></div></div>
+        <div class="row"><span class="dot todo"></span><div><b data-es="F2 · Sincronización de juegos" data-en="F2 · Game sync">F2 · Sincronización de juegos</b><span data-es="Empaquetado, subida, carpetas, carátulas y saves. Pendiente." data-en="Packaging, upload, folders, covers and saves. Pending.">Empaquetado, subida, carpetas, carátulas y saves. Pendiente.</span></div></div>
+      </div>
+      <div class="bar"><i></i></div>
+      <div class="barlabel" data-es="~55 % del producto completo · auditoría y plan en docs/AUDIT.md" data-en="~55% of the full product · audit and plan in docs/AUDIT.md">~55 % del producto completo · auditoría y plan en docs/AUDIT.md</div>
+    </div>
+  </section>
+
+  <section id="shots">
+    <div class="wrap">
+      <div class="kicker" data-es="Capturas" data-en="Screenshots">Capturas</div>
+      <h2 data-es="Así se ve" data-en="How it looks">Así se ve</h2>
+      <div class="shots">
+        <figure class="shot"><img src="assets/install.jpg" alt="hakchi-mac instalación"><figcaption data-es="Consola verificada en modo FEL, LED verde y acción lista." data-en="Console verified in FEL mode, green LED and action ready.">Consola verificada en modo FEL, LED verde y acción lista.</figcaption></figure>
+        <figure class="shot"><img src="assets/library.jpg" alt="Biblioteca de juegos"><figcaption data-es="Biblioteca con carátulas, filtros, paginación y selección." data-en="Cover library with filters, pagination and selection.">Biblioteca con carátulas, filtros, paginación y selección.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <div class="kicker" data-es="Arquitectura" data-en="Architecture">Arquitectura</div>
+      <h2 data-es="Simple y sin dependencias raras" data-en="Simple, with no exotic dependencies">Simple y sin dependencias raras</h2>
+      <div class="arch">
+        <div class="box red"><b>Swift · WKWebView</b><span data-es="app nativa" data-en="native app">app nativa</span></div>
+        <span class="arrow">⇄</span>
+        <div class="box"><b>.NET 11 server</b><span>HTTP + SSE · 127.0.0.1</span></div>
+        <span class="arrow">→</span>
+        <div class="box green"><b>libusb 1.0</b><span>FEL + Clovershell</span></div>
+        <span class="arrow">→</span>
+        <div class="box red"><b>NES / SNES Classic</b><span>1f3a:efe8</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <div class="kicker" data-es="Empezar" data-en="Get started">Empezar</div>
+      <h2 data-es="Compilar y ejecutar" data-en="Build and run">Compilar y ejecutar</h2>
+      <div class="code">
+<span class="c"># requisitos</span><br>
+brew install dotnet libusb<br>
+<br>
+<span class="c"># CLI y tests</span><br>
+./build.sh<br>
+dotnet run --project tests/Clover.Tests -c Release<br>
+<br>
+<span class="c"># detectar consola en FEL y verificar (solo lectura)</span><br>
+./hakchi usb list<br>
+./hakchi fel info<br>
+<br>
+<span class="c"># backup del kernel original</span><br>
+./scripts/dump-kernel.sh<br>
+<br>
+<span class="c"># app nativa</span><br>
+./scripts/build-app.sh<br>
+./scripts/run-app.sh --demo <span class="g"># flujo simulado, sin consola</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="security">
+    <div class="wrap">
+      <div class="kicker" data-es="Seguridad" data-en="Security">Seguridad</div>
+      <h2 data-es="Diseñado para no romper nada" data-en="Designed to break nothing">Diseñado para no romper nada</h2>
+      <div class="two">
+        <ul class="checks">
+          <li data-es="El servidor escucha solo en 127.0.0.1, con allowlist de Host y validación de Origin." data-en="The server listens on 127.0.0.1 only, with Host allowlist and Origin validation.">El servidor escucha solo en 127.0.0.1, con allowlist de Host y validación de Origin.</li>
+          <li data-es="La instalación exige backup previo y confirmación explícita." data-en="Installation requires a prior backup and explicit confirmation.">La instalación exige backup previo y confirmación explícita.</li>
+          <li data-es="Sin telemetría y sin llamadas de red salientes." data-en="No telemetry and no outbound network calls.">Sin telemetría y sin llamadas de red salientes.</li>
+          <li data-es="CSP, nosniff, X-Frame-Options y Referrer-Policy activos." data-en="CSP, nosniff, X-Frame-Options and Referrer-Policy enabled.">CSP, nosniff, X-Frame-Options y Referrer-Policy activos.</li>
+        </ul>
+        <ul class="checks warn">
+          <li data-es="Memboot es volátil: desconectar la consola vuelve al firmware original." data-en="Memboot is volatile: unplugging the console returns to the stock firmware.">Memboot es volátil: desconectar la consola vuelve al firmware original.</li>
+          <li data-es="No desconectes durante el flash de NAND." data-en="Do not unplug during NAND flashing.">No desconectes durante el flash de NAND.</li>
+          <li data-es="Pendiente: token de sesión, manifiesto SHA-256 de payloads y notarización." data-en="Pending: session token, payload SHA-256 manifest and notarization.">Pendiente: token de sesión, manifiesto SHA-256 de payloads y notarización.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <img src="assets/logo.png" alt="">
+    <div>
+      <small>hakchi-mac · GPL-3.0 · <span class="who">desarrollado por @Retsel</span></small><br>
+      <small data-es="Port nativo de hakchi2 CE y FelLib (GPL-3.0). Sin ROMs en el repositorio." data-en="Native port of hakchi2 CE and FelLib (GPL-3.0). No ROMs in the repository.">Port nativo de hakchi2 CE y FelLib (GPL-3.0). Sin ROMs en el repositorio.</small>
+    </div>
+    <nav>
+      <a href="https://github.com/Retselfernandez/hakchi-mac">GitHub</a>
+      <a href="https://github.com/Retselfernandez/hakchi-mac/blob/main/docs/ROADMAP.md">Roadmap</a>
+      <a href="https://github.com/Retselfernandez/hakchi-mac/blob/main/docs/AUDIT.md">Audit</a>
+      <a href="https://github.com/Retselfernandez/hakchi-mac/blob/main/LICENSE">License</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const els = document.querySelectorAll('[data-es]');
+  const buttons = document.querySelectorAll('.langbtn');
+
+  function setLang(lang) {
+    document.documentElement.lang = lang;
+    els.forEach(el => { el.innerHTML = el.dataset[lang]; });
+    buttons.forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
+    try { localStorage.setItem('hakchi-lang', lang); } catch (e) {}
+  }
+
+  buttons.forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
+
+  let saved = null;
+  try { saved = localStorage.getItem('hakchi-lang'); } catch (e) {}
+  setLang(saved || (navigator.language && navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en'));
+})();
+</script>
+</body>
+</html>
