@@ -87,7 +87,7 @@ Plan completo: [docs/ROADMAP.md](docs/ROADMAP.md) · Auditoría y trabajo restan
 | 🎮 | **Sync de juegos** | NES/FDS/SNES (Canoe SFROM), `.desktop` + carátula, código CRC32, subida tar por Clovershell, manifiesto incremental, limpieza, capacidad, carpetas opcionales, reintentos/backoff |
 | 🖥️ | **App nativa** | Shell Swift WKWebView + servidor .NET local, actualizaciones SSE |
 | 💡 | **LED reactivo** | El LED frontal de la NES se pone verde solo tras verificar FEL |
-| 🎨 | **Splash de arranque propio** | Imagen 1280×720 con logo hakchi-mac, crédito @Retsel y URL de la landing (`hakchi splash set/reset`) |
+| 🎨 | **Splash de arranque propio** | Imagen 1280×720 con logo hakchi-mac intacto, crédito “developed by Retsel” y URL de la landing (`hakchi splash set/reset`) |
 | 🧪 | **Tests** | Transporte USB falso que valida el framing de Clovershell sin hardware |
 
 ---

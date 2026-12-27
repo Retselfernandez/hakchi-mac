@@ -97,7 +97,7 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
 - [x] **Plan de pruebas de consola**: `docs/CONSOLE_TESTS.md` (T1–T15 con pasos,
       resultados esperados, evidencia y criterio de cierre).
 - [x] **Splash de arranque propio**: `ui/splash.png` (1280×720, logo
-      hakchi-mac + “desarrollado por @Retsel” + URL de la landing) y CLI
+      hakchi-mac intacto + “developed by Retsel” + URL de la landing) y CLI
       `hakchi splash set [archivo] [--dry-run] [--reboot]` / `reset`
       (`SplashImage.cs`, validación PNG 1280×720, copia a
       `nandc:hakchi/rootfs/etc/boot.png`, `wc -c`, `sync`+`umount`). No toca el

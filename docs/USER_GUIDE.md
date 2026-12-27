@@ -136,8 +136,8 @@ Guarda la imagen de backup2 (Android bootimg) que mantiene el hmod de hakchi.
 
 ## 6c. Splash de arranque propio
 
-El splash de arranque (imagen 1280×720 con el logo, crédito **@Retsel** y la
-URL `https://retselfernandez.github.io/hakchi-mac/`) está en `ui/splash.png`.
+El splash de arranque (imagen 1280×720 con el logo original intacto, crédito
+**developed by Retsel** y URL `https://retselfernandez.github.io/hakchi-mac/`) está en `ui/splash.png`.
 
 ```bash
 ./hakchi splash set --dry-run       # valida el PNG sin consola

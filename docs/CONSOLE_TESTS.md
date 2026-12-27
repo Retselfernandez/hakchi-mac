@@ -220,7 +220,7 @@ Evidencia/incidencias: ______________________________________________
 2. `./hakchi splash set --reboot`.
    **Esperado**: se copia `hakchi/rootfs/etc/boot.png`, `wc -c` coincide,
    `sync` + `umount`, reinicio; al arrancar se ve el logo **hakchi-mac**,
-   “desarrollado por @Retsel” y la URL de nuestra landing.
+   “developed by Retsel” y la URL de nuestra landing.
 3. Comprobar que los juegos y el menú siguen intactos.
 4. `./hakchi splash reset --reboot` → vuelve el splash original de hakchi
    (`hakchi.png`); repetir `set --reboot` para dejar la marca propia.

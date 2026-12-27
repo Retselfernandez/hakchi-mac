@@ -145,7 +145,7 @@ Auditoría verificada con: `Clover.Tests`, `Sync.Tests` (incluye SNES/FDS/SHA),
 
 ## Marca propia: splash de arranque (2026-12-27)
 
-- `ui/splash.png` 1280×720 con logo hakchi-mac, crédito `@Retsel` y URL
+- `ui/splash.png` 1280×720 con logo hakchi-mac intacto, crédito `developed by Retsel` (sin `@`) y URL
   `https://retselfernandez.github.io/hakchi-mac/`.
 - `SplashImage` + CLI `hakchi splash set|reset` copian a
   `nandc:hakchi/rootfs/etc/boot.png` (override que el preinit muestra antes de
