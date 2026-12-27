@@ -46,6 +46,7 @@ cp "$ROOT/vendor/hmod/boot/uboot.bin" "$APP/Contents/Resources/server/payloads/"
 cp "$ROOT/vendor/hmod/boot/boot-clover.img" "$APP/Contents/Resources/server/payloads/boot.img"
 cp "$ROOT/vendor/basehmods.tar" "$APP/Contents/Resources/server/payloads/"
 cp "$ROOT/vendor/originals.tar" "$APP/Contents/Resources/server/payloads/"
+cp "$ROOT/ui/splash.png" "$APP/Contents/Resources/server/payloads/splash.png"
 cp "$ROOT/vendor/hakchi.hmod" "$APP/Contents/Resources/server/payloads/hakchi.hmod"
 
 echo "→ firma ad-hoc"

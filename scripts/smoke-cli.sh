@@ -74,6 +74,17 @@ grep -q "añadidos: 1" "$TMP/sync-snes.clean" || fail "SNES no se añadió al pl
 grep -q "originales: 21" "$TMP/sync-snes.clean" || fail "SNES sin 21 originales"
 pass "dry-run SNES/SFROM (LoROM, código CLV-U, 21 originales)"
 
+# --- splash de arranque ---
+./hakchi splash set --dry-run > "$TMP/splash.log" 2>&1 || { cat "$TMP/splash.log" >&2; fail "splash set --dry-run falló"; }
+clean "$TMP/splash.log" > "$TMP/splash.clean"
+grep -q "1280x720" "$TMP/splash.clean" || fail "splash sin dimensiones esperadas"
+grep -q "dry-run" "$TMP/splash.clean" || fail "splash sin aviso dry-run"
+if ./hakchi splash set ui/logo.png --dry-run > "$TMP/splash-bad.log" 2>&1; then
+  fail "splash con dimensiones incorrectas no debió devolver 0"
+fi
+grep -q "1280x720" "$TMP/splash-bad.log" || fail "splash inválido sin mensaje de dimensiones"
+pass "splash 1280x720 validado y modo dry-run"
+
 # --- restore (solo lectura / negativa sin --yes) ---
 ./hakchi restore --list > "$TMP/restore-list.log"
 grep -q "Backups disponibles" "$TMP/restore-list.log" || fail "restore --list sin salida esperada"
@@ -94,6 +105,7 @@ pass "saves restore valida archivo"
 ./hakchi --help | grep -q "hakchi payload verify" || fail "ayuda sin payload verify"
 ./hakchi --help | grep -q "hakchi saves backup" || fail "ayuda sin saves backup"
 ./hakchi --help | grep -q "hakchi clover backup2" || fail "ayuda sin clover backup2"
+./hakchi --help | grep -q "hakchi splash set" || fail "ayuda sin splash set"
 pass "ayuda CLI completa"
 
 echo "CLI: todo OK"

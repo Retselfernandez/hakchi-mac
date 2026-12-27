@@ -49,6 +49,9 @@ internal static class Program
                 ("saves", "backup") => SavesBackup(args.Skip(2).ToArray()),
                 ("saves", "restore") => SavesRestore(args.Skip(2).ToArray()),
                 ("payload", "verify") or ("payloads", "verify") => PayloadVerify(),
+                ("splash", "set") => SplashSet(args.Skip(2).ToArray(), reset: false),
+                ("splash", "reset") => SplashSet(args.Skip(2).ToArray(), reset: true),
+                ("splash", _) => SplashHelp(),
                 _ => Help()
             };
         }
@@ -85,6 +88,8 @@ internal static class Program
         Console.WriteLine("  hakchi saves backup [--out archivo.tar]      (saves + save-states)");
         Console.WriteLine("  hakchi saves restore <archivo.tar> --yes");
         Console.WriteLine("  hakchi payload verify                        (SHA-256 de los payloads de vendor/)");
+        Console.WriteLine("  hakchi splash set [archivo.png] [--dry-run] [--reboot]  (splash de arranque propio)");
+        Console.WriteLine("  hakchi splash reset [--reboot]               (vuelve al splash de hakchi)");
         Console.WriteLine();
         Console.WriteLine($"{Dim}clover requiere la consola arrancada con memboot.{Reset}");
         Console.WriteLine();
@@ -1139,6 +1144,81 @@ internal static class Program
         catch (Exception ex)
         {
             try { File.Delete(temp); } catch { }
+            Error(ex.Message);
+            return 1;
+        }
+    }
+
+    // ---- splash de arranque --------------------------------------------
+
+    private static int SplashHelp()
+    {
+        Console.WriteLine("uso: hakchi splash set [archivo.png] [--dry-run] [--reboot]");
+        Console.WriteLine("     hakchi splash reset [--reboot]");
+        Console.WriteLine();
+        Console.WriteLine($"{Dim}Sube el PNG 1280x720 a nandc:hakchi/rootfs/etc/boot.png sin tocar el hmod.{Reset}");
+        Console.WriteLine($"{Dim}Requiere Clovershell (kernel de RAM) salvo con --dry-run.{Reset}");
+        return 0;
+    }
+
+    private static int SplashSet(string[] args, bool reset)
+    {
+        var dryRun = args.Contains("--dry-run");
+        var reboot = args.Contains("--reboot");
+        var file = Option(args, "--file") ?? args.FirstOrDefault(a => !a.StartsWith("--"))
+            ?? SplashImage.DefaultPath(FindRepoRoot());
+
+        byte[]? png = null;
+        if (!reset)
+        {
+            try
+            {
+                png = SplashImage.ReadValidated(file);
+            }
+            catch (Exception ex)
+            {
+                Error(ex.Message);
+                return 1;
+            }
+
+            Console.WriteLine($"{Bold}Splash de arranque{Reset}  {file}");
+            Console.WriteLine($"{Dim}  {SplashImage.Width}x{SplashImage.Height} · {png.Length / 1024} KB · destino nandc:{SplashImage.RelativePath}{Reset}");
+        }
+        else
+        {
+            Console.WriteLine($"{Bold}Splash de arranque{Reset}  reset");
+            Console.WriteLine($"{Dim}  Se borrará nandc:{SplashImage.RelativePath} (vuelve el splash original de hakchi).{Reset}");
+        }
+
+        if (dryRun)
+        {
+            Console.WriteLine($"{Dim}  dry-run: no se ha tocado la consola.{Reset}");
+            return 0;
+        }
+
+        try
+        {
+            using var client = new CloverClient();
+            client.Connect();
+            if (reset)
+                SplashImage.Reset(client, reboot: reboot);
+            else
+                SplashImage.Apply(client, png!, reboot: reboot);
+
+            Console.WriteLine($"{Green}OK{Reset} {(reset ? "splash restaurado a hakchi" : "splash propio aplicado")} en la partición de datos.");
+            if (reboot)
+                Console.WriteLine($"{Dim}  Reinicio enviado (reboot -f); el splash se verá al arrancar.{Reset}");
+            else
+                Console.WriteLine($"{Dim}  Se verá en el próximo arranque de la consola.{Reset}");
+            return 0;
+        }
+        catch (CloverException ex)
+        {
+            Error(ex.Message);
+            return 2;
+        }
+        catch (Exception ex)
+        {
             Error(ex.Message);
             return 1;
         }

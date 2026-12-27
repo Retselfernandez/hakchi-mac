@@ -134,6 +134,23 @@ Con Clovershell activo:
 
 Guarda la imagen de backup2 (Android bootimg) que mantiene el hmod de hakchi.
 
+## 6c. Splash de arranque propio
+
+El splash de arranque (imagen 1280×720 con el logo, crédito **@Retsel** y la
+URL `https://retselfernandez.github.io/hakchi-mac/`) está en `ui/splash.png`.
+
+```bash
+./hakchi splash set --dry-run       # valida el PNG sin consola
+./hakchi splash set --reboot        # lo aplica y reinicia (requiere Clovershell)
+./hakchi splash set otro.png --dry-run
+./hakchi splash reset --reboot      # vuelve al splash original de hakchi
+```
+
+Cómo funciona: se copia a `hakchi/rootfs/etc/boot.png` en la partición de
+datos (`nandc`); el `preinit` de hakchi muestra `boot.png` antes que
+`hakchi.png`, así que **no se modifica el hmod ni el kernel** y es reversible
+borrando `boot.png`. La imagen original de hakchi (`hakchi.png`) queda intacta.
+
 ## 7. Restaurar el kernel original (volver a stock)
 
 > Operación destructiva: quita hakchi del arranque. Hazlo solo si quieres

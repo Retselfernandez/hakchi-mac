@@ -319,6 +319,38 @@ internal static class Program
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
 
+        // --- splash de arranque ---
+        if (repo is not null)
+        {
+            var splashBytes = SplashImage.ReadValidated(Path.Combine(repo.FullName, "ui", "splash.png"));
+            Check("splash: ui/splash.png 1280x720", splashBytes.Length > 0 &&
+                System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(splashBytes.AsSpan(16)) == 1280 &&
+                System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(splashBytes.AsSpan(20)) == 720);
+
+            var fakePng = new byte[40];
+            new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(fakePng, 0);
+            BinaryPrimitives.WriteUInt32BigEndian(fakePng.AsSpan(8), 13);
+            Encoding.ASCII.GetBytes("IHDR").CopyTo(fakePng, 12);
+            BinaryPrimitives.WriteInt32BigEndian(fakePng.AsSpan(16), 1280);
+            BinaryPrimitives.WriteInt32BigEndian(fakePng.AsSpan(20), 720);
+            SplashImage.Validate(fakePng);
+            Check("splash: cabecera PNG válida", true);
+
+            var wrongSize = (byte[])fakePng.Clone();
+            BinaryPrimitives.WriteInt32BigEndian(wrongSize.AsSpan(16), 1024);
+            var wrongRejected = false;
+            try { SplashImage.Validate(wrongSize); }
+            catch (InvalidOperationException) { wrongRejected = true; }
+            Check("splash: dimensiones incorrectas rechazadas", wrongRejected);
+
+            var badSig = (byte[])fakePng.Clone();
+            badSig[0] = 0;
+            var sigRejected = false;
+            try { SplashImage.Validate(badSig); }
+            catch (InvalidOperationException) { sigRejected = true; }
+            Check("splash: firma incorrecta rechazada", sigRejected);
+        }
+
         // --- diff incremental ---
         var planA = new SyncPlan
         {

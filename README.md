@@ -84,6 +84,7 @@ Full plan: [docs/ROADMAP.md](docs/ROADMAP.md) · Audit & remaining work:
 | 🎮 | **Game sync** | NES/FDS/SNES (Canoe SFROM), `.desktop` + cover, CRC32 code, Clovershell tar upload, incremental manifest, pruning, capacity, optional folders, retries/backoff |
 | 🖥️ | **Native app** | Swift WKWebView shell + local .NET server, SSE live updates |
 | 💡 | **Reactive LED** | The NES front LED goes green only after FEL is verified |
+| 🎨 | **Custom boot splash** | 1280×720 hakchi-mac splash with @Retsel credit and landing URL (`hakchi splash set/reset`) |
 | 🧪 | **Tests** | Fake USB transport validates Clovershell framing without hardware |
 
 ---

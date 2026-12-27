@@ -13,7 +13,7 @@
 | Seguridad y higiene | Host/Origin/CSP + token + manifiesto SHA-256; notarización preparada, falta ejecutarla con credenciales Apple | 88 % |
 | QA / CI / distribución | Tests + smoke CLI/servidor/UI (incluye SNES/FDS y backup→install→sync demo) + CI + zip + plan de pruebas de consola; falta notarización | 82 % |
 
-**Global: ~90 %** para un producto completo que instale hakchi y añada juegos.
+**Global: ~91 %** para un producto completo que instale hakchi y añada juegos.
 
 ## Validación en hardware (2026-12-27)
 
@@ -143,7 +143,18 @@ Auditoría verificada con: `Clover.Tests`, `Sync.Tests` (incluye SNES/FDS/SHA),
 `check-ui.sh`, Playwright (flujo demo completo, 0 errores de consola),
 `payload verify`, `package-release.sh` y CI en GitHub.
 
-## Plan para cerrar el ~10 % restante
+## Marca propia: splash de arranque (2026-12-27)
+
+- `ui/splash.png` 1280×720 con logo hakchi-mac, crédito `@Retsel` y URL
+  `https://retselfernandez.github.io/hakchi-mac/`.
+- `SplashImage` + CLI `hakchi splash set|reset` copian a
+  `nandc:hakchi/rootfs/etc/boot.png` (override que el preinit muestra antes de
+  `hakchi.png`), sin modificar `hakchi.hmod` ni el kernel; validación PNG
+  1280×720, comprobación de tamaño remoto, `sync`+`umount`, `--reboot`.
+- Tests unitarios de validación PNG y smoke CLI `splash set --dry-run`.
+  Pendiente de aplicar y ver en la consola (T16 de `CONSOLE_TESTS.md`).
+
+## Plan para cerrar el ~9 % restante
 
 1. ~~Validación F1 en hardware~~ ✅ hecho (instalación persistente).
 2. ~~F2 NES~~ ✅ validado en hardware; **SNES/SFROM + FDS implementados**.

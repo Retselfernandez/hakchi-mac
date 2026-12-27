@@ -40,6 +40,7 @@ hub Ugreen y repetir.
 | T13 | `clover backup2` (getBackup2) | Clovershell | ☐ |
 | T14 | Errores/retries: cancelar, desconectar, timeout | NES Classic | ☐ |
 | T15 | Carpetas + sync real desde UI (combinado) | NES Classic | ☐ |
+| T16 | Splash propio (set/reset) y arranque visual | NES Classic | ☐ |
 
 ---
 
@@ -211,6 +212,22 @@ Evidencia/incidencias: ______________________________________________
 Evidencia/incidencias: ______________________________________________
 
 ---
+
+## T16 · Splash propio (set/reset)
+
+1. Con Clovershell activo: `./hakchi splash set --dry-run` (debe validar
+   `ui/splash.png` 1280×720 sin tocar la consola).
+2. `./hakchi splash set --reboot`.
+   **Esperado**: se copia `hakchi/rootfs/etc/boot.png`, `wc -c` coincide,
+   `sync` + `umount`, reinicio; al arrancar se ve el logo **hakchi-mac**,
+   “desarrollado por @Retsel” y la URL de nuestra landing.
+3. Comprobar que los juegos y el menú siguen intactos.
+4. `./hakchi splash reset --reboot` → vuelve el splash original de hakchi
+   (`hakchi.png`); repetir `set --reboot` para dejar la marca propia.
+5. Si el splash se ve mal (colores/tamaño), anotar y revisar
+   `ui/splash.png` (1280×720 PNG RGB).
+
+Evidencia/incidencias: ______________________________________________
 
 ## Registro de incidencias y correcciones
 
