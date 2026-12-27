@@ -1,0 +1,31 @@
+bin/
+obj/
+dumps/
+*.user
+.DS_Store
+
+# clones upstream (solo referencia local)
+Hakchi2-CE/
+FelLib/
+
+# artefactos de build
+vendor/*.zip
+ui/HakchiMac.app/
+ui/AppIcon.iconset/
+ui/AppIcon.icns
+
+# capturas de desarrollo
+ui/shot-*.png
+ui/app-*.png
+ui/library-*.png
+ui/led-*.png
+ui/install-*.png
+ui/live-*.png
+
+# ROMs y carátulas: nunca al repositorio (viven en ~/Documents/hakchi)
+*.nes
+*.fds
+*.sfc
+*.smc
+roms/
+covers/

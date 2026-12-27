@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>hakchi — Instalación</title>
+<style>
+  :root{
+    --bg:#0A0B0E;
+    --bg2:#101218;
+    --panel:rgba(255,255,255,.035);
+    --panel2:rgba(255,255,255,.055);
+    --line:rgba(255,255,255,.075);
+    --text:#EDEFF3;
+    --muted:#9AA0AC;
+    --dim:#6B7280;
+    --red:#F0565C;
+    --red2:#C9383F;
+    --green:#3FD68C;
+    --amber:#F2B44B;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",sans-serif;
+    background:radial-gradient(1200px 500px at 15% -10%, #1B1418 0%, transparent 60%),
+               radial-gradient(900px 500px at 100% 110%, #12161F 0%, transparent 55%),
+               var(--bg);
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+    display:flex;align-items:center;justify-content:center;
+    min-height:100vh;
+  }
+  .window{
+    width:1180px;height:760px;
+    background:linear-gradient(180deg, var(--bg2), var(--bg));
+    border:1px solid rgba(255,255,255,.09);
+    border-radius:18px;
+    box-shadow:0 40px 120px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.05);
+    overflow:hidden;
+    display:flex;flex-direction:column;
+    position:relative;
+  }
+  /* title bar */
+  .titlebar{
+    height:52px;flex:0 0 52px;
+    display:flex;align-items:center;gap:16px;
+    padding:0 18px;
+    border-bottom:1px solid var(--line);
+    background:rgba(255,255,255,.018);
+    position:relative;
+  }
+  .traffic{display:flex;gap:8px}
+  .dot{width:12px;height:12px;border-radius:50%}
+  .dot.r{background:#FF5F57}.dot.y{background:#FEBC2E}.dot.g{background:#28C840}
+  .title{position:absolute;left:50%;transform:translateX(-50%);font-size:12.5px;color:var(--dim);letter-spacing:.2px}
+  .demo{display:flex;gap:2px;margin-left:auto;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:8px;padding:3px}
+  .demo button{
+    all:unset;cursor:pointer;font-size:11px;color:var(--muted);
+    padding:4px 10px;border-radius:6px;letter-spacing:.2px;
+  }
+  .demo button.on{background:rgba(255,255,255,.10);color:var(--text)}
+  .demo .tag{font-size:10px;color:var(--dim);padding:4px 8px 4px 4px;letter-spacing:.6px;text-transform:uppercase}
+
+  .body{flex:1;display:flex;min-height:0}
+
+  /* rail */
+  .rail{
+    width:340px;flex:0 0 340px;
+    padding:26px 26px 22px;
+    border-right:1px solid var(--line);
+    display:flex;flex-direction:column;
+    background:linear-gradient(180deg, rgba(255,255,255,.012), transparent 40%);
+  }
+  .brand{display:flex;align-items:baseline;gap:8px}
+  .brand .name{font-size:19px;font-weight:700;letter-spacing:-.4px}
+  .brand .name span{color:var(--red)}
+  .brand .os{font-size:10.5px;color:var(--dim);letter-spacing:1.4px;text-transform:uppercase}
+
+  .devicewrap{
+    margin-top:26px;
+    height:210px;
+    display:flex;align-items:center;justify-content:center;
+    position:relative;
+    border-radius:16px;
+    background:
+      radial-gradient(260px 140px at 50% 55%, rgba(240,86,92,.10), transparent 70%),
+      rgba(255,255,255,.02);
+    border:1px solid var(--line);
+    overflow:hidden;
+  }
+  .devicewrap svg{width:230px;height:auto;filter:drop-shadow(0 18px 22px rgba(0,0,0,.45))}
+
+  .status{
+    margin-top:18px;display:inline-flex;align-items:center;gap:9px;
+    align-self:flex-start;
+    padding:7px 12px;border-radius:999px;
+    font-size:12px;font-weight:600;letter-spacing:.1px;
+    border:1px solid rgba(242,180,75,.35);
+    background:rgba(242,180,75,.10);color:#F6C36B;
+  }
+  .status .pulse{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 0 rgba(242,180,75,.55);animation:pulse 1.8s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(242,180,75,.5)}70%{box-shadow:0 0 0 8px rgba(242,180,75,0)}100%{box-shadow:0 0 0 0 rgba(242,180,75,0)}}
+  body[data-state="working"] .status{border-color:rgba(240,86,92,.4);background:rgba(240,86,92,.10);color:#FF8A8F}
+  body[data-state="working"] .status .pulse{background:var(--red);animation:pulse-red 1.6s infinite}
+  @keyframes pulse-red{0%{box-shadow:0 0 0 0 rgba(240,86,92,.5)}70%{box-shadow:0 0 0 9px rgba(240,86,92,0)}100%{box-shadow:0 0 0 0 rgba(240,86,92,0)}}
+  body[data-state="done"] .status{border-color:rgba(63,214,140,.4);background:rgba(63,214,140,.10);color:#6EE7AE}
+  body[data-state="done"] .status .pulse{background:var(--green);animation:none;box-shadow:0 0 10px rgba(63,214,140,.8)}
+
+  .hint{margin-top:12px;font-size:12.5px;line-height:1.55;color:var(--muted)}
+  .hint kbd{
+    font-family:ui-monospace,"SF Mono",Menlo,monospace;
+    font-size:11px;padding:2px 6px;border-radius:5px;
+    background:rgba(255,255,255,.07);border:1px solid var(--line);
+    color:#D6D9DF;
+  }
+  .meta{margin-top:auto;padding-top:18px;font-size:11px;color:var(--dim);display:flex;justify-content:space-between}
+
+  /* main */
+  .main{flex:1;min-width:0;padding:24px 30px 20px;display:flex;flex-direction:column;gap:18px}
+  .head{display:flex;align-items:flex-end;justify-content:space-between}
+  .head h1{font-size:23px;font-weight:650;letter-spacing:-.5px}
+  .head .sub{font-size:12px;color:var(--dim);margin-top:4px}
+  .badge{font-size:10.5px;color:var(--muted);border:1px solid var(--line);padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.03)}
+
+  /* stepper */
+  .steps{display:flex;align-items:flex-start;gap:0;margin-top:2px}
+  .step{flex:1;display:flex;flex-direction:column;align-items:center;position:relative}
+  .step .n{
+    width:26px;height:26px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:11.5px;font-weight:700;color:var(--muted);
+    background:rgba(255,255,255,.05);border:1px solid var(--line);
+    position:relative;z-index:2;
+  }
+  .step .lab{margin-top:8px;font-size:11.5px;color:var(--dim);text-align:center;letter-spacing:.1px}
+  .step:not(:last-child)::after{
+    content:"";position:absolute;top:13px;left:calc(50% + 18px);right:calc(-50% + 18px);
+    height:1px;background:var(--line);z-index:1;
+  }
+  .step.done .n{background:rgba(63,214,140,.14);border-color:rgba(63,214,140,.4);color:var(--green)}
+  .step.done .lab{color:var(--muted)}
+  .step.done:not(:last-child)::after{background:linear-gradient(90deg, rgba(63,214,140,.5), rgba(255,255,255,.08))}
+  .step.active .n{background:rgba(240,86,92,.14);border-color:rgba(240,86,92,.55);color:#FF9AA0;box-shadow:0 0 0 4px rgba(240,86,92,.08)}
+  .step.active .lab{color:var(--text)}
+
+  /* active card */
+  .card{
+    border:1px solid var(--line);border-radius:var(--radius);
+    background:linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.02));
+    padding:20px;display:flex;gap:24px;align-items:center;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  .ring{position:relative;width:128px;height:128px;flex:0 0 128px}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .val{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+  .ring .val b{font-size:26px;font-weight:650;letter-spacing:-1px}
+  .ring .val small{font-size:9.5px;color:var(--dim);letter-spacing:1.3px;text-transform:uppercase}
+  .detail{flex:1;min-width:0}
+  .detail h2{font-size:15.5px;font-weight:600;letter-spacing:-.2px}
+  .detail p{margin-top:5px;font-size:12.5px;color:var(--muted)}
+  .chips{display:flex;gap:8px;margin-top:12px}
+  .chip{font-size:10.5px;color:var(--muted);background:rgba(255,255,255,.05);border:1px solid var(--line);padding:4px 8px;border-radius:6px;font-variant-numeric:tabular-nums}
+  .bar{height:5px;border-radius:99px;background:rgba(255,255,255,.07);margin-top:14px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--red2),var(--red));box-shadow:0 0 14px rgba(240,86,92,.45);transition:width .4s ease}
+  body[data-state="done"] .bar i{background:linear-gradient(90deg,#2AAE74,var(--green));box-shadow:0 0 14px rgba(63,214,140,.4)}
+  .warn{margin-top:11px;font-size:11px;color:var(--dim);display:flex;align-items:center;gap:6px}
+  .warn svg{flex:0 0 auto;opacity:.8}
+  body[data-state="done"] .warn{color:rgba(110,231,174,.75)}
+
+  /* log */
+  .log{flex:1;min-height:0;border:1px solid var(--line);border-radius:var(--radius);background:rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden}
+  .log header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted);letter-spacing:.3px}
+  .log header .livedot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(63,214,140,.7)}
+  .log header .right{margin-left:auto;color:var(--dim);font-size:10px}
+  .log pre{
+    flex:1;overflow:auto;padding:12px 14px;
+    font-family:ui-monospace,"SF Mono",Menlo,monospace;
+    font-size:11.5px;line-height:1.75;color:#C9CDD6;white-space:pre;
+    scrollbar-width:none;
+  }
+  .log pre::-webkit-scrollbar{display:none}
+  .log .t{color:#5F6672}
+  .log .k{display:inline-block;min-width:52px;color:#8B93A1}
+  .log .ok{color:#6EE7AE}
+  .log .warnc{color:#F6C36B}
+  .log .err{color:#FF8A8F}
+  .log .dimc{color:#5F6672}
+  .cursor{color:var(--green);animation:blink 1.1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  /* footer */
+  .foot{display:flex;align-items:center;gap:16px}
+  .foot .note{font-size:11px;color:var(--dim);flex:1;line-height:1.5}
+  .foot .actions{margin-left:auto;display:flex;gap:10px;flex:0 0 auto}
+  button.btn{
+    appearance:none;font:inherit;border:0;background:none;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    font-size:12.5px;font-weight:600;padding:9px 16px;border-radius:9px;
+    letter-spacing:.1px;transition:.15s;white-space:nowrap;
+  }
+  .ghost{color:var(--muted);border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.045)}
+  .ghost:hover{color:var(--text);background:rgba(255,255,255,.08)}
+  .primary{
+    color:#fff;background:linear-gradient(180deg,#F46065,#D43A41);
+    box-shadow:0 6px 18px rgba(212,58,65,.28), inset 0 1px 0 rgba(255,255,255,.18);
+  }
+  .primary:hover{filter:brightness(1.06)}
+  body[data-state="done"] .primary{background:linear-gradient(180deg,#43D992,#25A96E);box-shadow:0 6px 18px rgba(37,169,110,.25), inset 0 1px 0 rgba(255,255,255,.18)}
+  .primary[disabled]{opacity:.45;cursor:default;filter:none}
+
+  /* state visibility */
+  .s-wait,.s-work,.s-done{display:none !important}
+  body[data-state="waiting"] .s-wait{display:block !important}
+  body[data-state="working"] .s-work{display:block !important}
+  body[data-state="done"] .s-done{display:block !important}
+  .i-wait,.i-work,.i-done{display:none !important}
+  body[data-state="waiting"] .i-wait{display:revert !important}
+  body[data-state="working"] .i-work{display:revert !important}
+  body[data-state="done"] .i-done{display:revert !important}
+  body[data-state="waiting"] .chips.i-wait,
+  body[data-state="working"] .chips.i-work,
+  body[data-state="done"] .chips.i-done{display:flex !important}
+
+  body[data-state="done"] #ringfill{stroke:var(--green)}
+</style>
+</head>
+<body data-state="working">
+<div class="window">
+
+  <div class="titlebar">
+    <div class="traffic"><i class="dot r"></i><i class="dot y"></i><i class="dot g"></i></div>
+    <div class="title">hakchi — Instalación</div>
+    <div class="demo">
+      <span class="tag">demo</span>
+      <button data-set="waiting">Esperando</button>
+      <button data-set="working" class="on">Instalando</button>
+      <button data-set="done">Listo</button>
+    </div>
+  </div>
+
+  <div class="body">
+    <!-- RAIL -->
+    <aside class="rail">
+      <div class="brand">
+        <div class="name">hakchi<span>.</span></div>
+        <div class="os">macOS</div>
+      </div>
+
+      <div class="devicewrap">
+        <svg viewBox="0 0 240 150" aria-hidden="true">
+          <defs>
+            <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#F1F1F3"/><stop offset=".55" stop-color="#D3D4D8"/><stop offset="1" stop-color="#B2B4BA"/>
+            </linearGradient>
+            <linearGradient id="band" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#56585F"/><stop offset="1" stop-color="#2B2D33"/>
+            </linearGradient>
+            <linearGradient id="slot" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#0F1013"/><stop offset="1" stop-color="#272930"/>
+            </linearGradient>
+          </defs>
+          <ellipse cx="118" cy="139" rx="88" ry="8" fill="rgba(0,0,0,.42)"/>
+          <rect x="23" y="25" width="196" height="108" rx="10" fill="rgba(0,0,0,.35)"/>
+          <rect x="20" y="22" width="196" height="108" rx="10" fill="url(#body)"/>
+          <path d="M20 32a10 10 0 0 1 10-10h176a10 10 0 0 1 10 10v17H20z" fill="url(#band)"/>
+          <rect x="20" y="48.5" width="196" height="1.5" fill="rgba(0,0,0,.35)"/>
+          <rect x="58" y="56" width="120" height="12" rx="4" fill="url(#slot)"/>
+          <rect x="63" y="58.5" width="110" height="2" rx="1" fill="rgba(255,255,255,.13)"/>
+          <rect x="52" y="76" width="132" height="44" rx="6" fill="rgba(255,255,255,.10)" stroke="rgba(0,0,0,.14)"/>
+          <rect x="60" y="84" width="116" height="4" rx="2" fill="rgba(0,0,0,.10)"/>
+          <rect x="60" y="96" width="30" height="12" rx="3" fill="#2B2D33"/>
+          <text x="75" y="105" text-anchor="middle" font-family="-apple-system" font-size="6" letter-spacing=".7" fill="#C9CBD1">NES</text>
+          <rect x="185" y="29" width="14" height="8" rx="4" fill="#D84046"/>
+          <circle cx="192" cy="33" r="2" fill="rgba(255,255,255,.45)"/>
+          <g fill="#2B2D33">
+            <rect x="36" y="96" width="18" height="14" rx="3"/>
+            <rect x="186" y="96" width="18" height="14" rx="3"/>
+          </g>
+          <g fill="#17181C">
+            <rect x="40" y="100" width="10" height="6" rx="2"/>
+            <rect x="190" y="100" width="10" height="6" rx="2"/>
+          </g>
+        </svg>
+      </div>
+
+      <div class="status">
+        <span class="pulse"></span>
+        <span class="i-wait">Esperando consola</span>
+        <span class="i-work">Consola conectada</span>
+        <span class="i-done">Instalación completa</span>
+      </div>
+
+      <p class="hint i-wait">
+        Conecta el micro-USB al Mac, mantén pulsado <kbd>Reset</kbd> y enciende la consola.
+      </p>
+      <p class="hint i-work">
+        No desconectes el cable ni apagues la consola hasta que terminemos.
+      </p>
+      <p class="hint i-done">
+        Ya puedes desconectar y enchufar la consola al televisor.
+      </p>
+
+      <div class="meta">
+        <span>CLV-001 · Allwinner R16</span>
+        <span class="i-work">1F3A:EFE8</span>
+        <span class="i-done">v1.0</span>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main">
+      <div class="head">
+        <div>
+          <h1 class="i-wait">Conectar consola</h1>
+          <h1 class="i-work">Instalando hakchi</h1>
+          <h1 class="i-done">Todo listo</h1>
+          <div class="sub i-wait">Paso 1 de 4 · detección por USB</div>
+          <div class="sub i-work">Paso 3 de 4 · guardando copia de seguridad</div>
+          <div class="sub i-done">Paso 4 de 4 · 4,1 MB escritos</div>
+        </div>
+        <div class="badge"><span class="i-wait">≈ 2 min</span><span class="i-work">≈ 2 min</span><span class="i-done">completado</span></div>
+      </div>
+
+      <div class="steps">
+        <div class="step active" data-step="1"><div class="n">1</div><div class="lab">Conectar USB</div></div>
+        <div class="step" data-step="2"><div class="n">2</div><div class="lab">Detectar FEL</div></div>
+        <div class="step" data-step="3"><div class="n">3</div><div class="lab">Backup kernel</div></div>
+        <div class="step" data-step="4"><div class="n">4</div><div class="lab">Instalar mod</div></div>
+      </div>
+
+      <section class="card">
+        <div class="ring">
+          <svg width="128" height="128" viewBox="0 0 128 128">
+            <circle cx="64" cy="64" r="56" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="8"/>
+            <circle id="ringfill" cx="64" cy="64" r="56" fill="none" stroke="url(#grad)" stroke-width="8"
+                    stroke-linecap="round" stroke-dasharray="351.86" stroke-dashoffset="112.6"/>
+            <defs>
+              <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#C9383F"/><stop offset="1" stop-color="#F0565C"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <div class="val"><b id="pct">68%</b><small>progreso</small></div>
+        </div>
+        <div class="detail">
+          <h2 class="i-wait">Buscando la consola en modo FEL</h2>
+          <h2 class="i-work">Guardando kernel original</h2>
+          <h2 class="i-done">Mod instalado correctamente</h2>
+
+          <p class="i-wait">Enciende la consola con <b>Reset</b> pulsado. Tardará unos segundos en aparecer.</p>
+          <p class="i-work">Leyendo la partición de arranque antes de escribir nada.</p>
+          <p class="i-done">30 juegos originales intactos · 24 juegos añadidos · 3,2 MB libres.</p>
+
+          <div class="chips i-work">
+            <span class="chip">2,7 MB / 4,0 MB</span>
+            <span class="chip">1,2 MB/s</span>
+            <span class="chip">ETA 1 s</span>
+          </div>
+          <div class="chips i-done">
+            <span class="chip">kernel-20261128.bin</span>
+            <span class="chip">4,0 MB</span>
+            <span class="chip">verificado</span>
+          </div>
+
+          <div class="bar"><i id="barfill" style="width:68%"></i></div>
+          <div class="warn">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M8 5.5v3.2M8 11.2h.01"/><circle cx="8" cy="8" r="6.2"/>
+            </svg>
+            <span class="i-wait">No hace falta ningún driver: macOS lo detecta directamente.</span>
+            <span class="i-work">Si se interrumpe, el kernel original se puede restaurar.</span>
+            <span class="i-done">Copia guardada en Documents/hakchi/dumps.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="log">
+        <header><span class="livedot"></span> Registro <span class="right">USB · FEL</span></header>
+        <pre class="s-wait"><span class="dimc">[18:41:52]</span> <span class="k">usb</span> esperando dispositivo 1f3a:efe8…
+<span class="dimc">[18:41:53]</span> <span class="k">usb</span> <span class="dimc">sin cambios · 0 dispositivos</span>
+<span class="dimc">[18:41:54]</span> <span class="k">usb</span> <span class="dimc">sin cambios · 0 dispositivos</span>
+<span class="dimc">[18:41:55]</span> <span class="k">usb</span> <span class="dimc">sin cambios · 0 dispositivos</span><span class="cursor">▌</span></pre>
+        <pre class="s-work"><span class="dimc">[18:42:01]</span> <span class="k">usb</span> consola detectada · <span class="ok">1f3a:efe8</span>
+<span class="dimc">[18:42:01]</span> <span class="k">fel</span> endpoints 0x82/0x01 · high speed
+<span class="dimc">[18:42:02]</span> <span class="k">fel</span> board <span class="ok">0x00166700</span> · modo FEL
+<span class="dimc">[18:42:02]</span> <span class="k">backup</span> leyendo 0x00600000 · 4,0 MB
+<span class="dimc">[18:42:03]</span> <span class="k">backup</span> bloque 21/32 · <span class="warnc">1,2 MB/s</span>
+<span class="dimc">[18:42:03]</span> <span class="k">backup</span> CRC32 9f3c1a02 · <span class="ok">ok</span>
+<span class="dimc">[18:42:04]</span> <span class="k">dump</span> kernel-20261128.bin · 4,0 MB
+<span class="dimc">[18:42:04]</span> <span class="k">fel</span> preparando escritura del mod…<span class="cursor">▌</span></pre>
+        <pre class="s-done"><span class="dimc">[18:42:01]</span> <span class="k">usb</span> consola detectada · <span class="ok">1f3a:efe8</span>
+<span class="dimc">[18:42:02]</span> <span class="k">fel</span> board <span class="ok">0x00166700</span>
+<span class="dimc">[18:42:04]</span> <span class="k">backup</span> kernel original guardado <span class="ok">✓</span>
+<span class="dimc">[18:42:05]</span> <span class="k">flash</span> escribiendo kernel personalizado
+<span class="dimc">[18:42:09]</span> <span class="k">flash</span> verificado · 4,1 MB
+<span class="dimc">[18:42:09]</span> <span class="k">sync</span> 24 juegos · 3,2 MB
+<span class="dimc">[18:42:10]</span> <span class="k">done</span> <span class="ok">instalación completa</span></pre>
+      </section>
+
+      <div class="foot">
+        <span class="note i-work">El proceso es reversible: guardamos el kernel original antes de tocar nada.</span>
+        <span class="note i-wait">Puedes cancelar sin riesgo: todavía no se ha escrito nada.</span>
+        <span class="note i-done">Consola lista para jugar.</span>
+        <div class="actions">
+          <button class="btn ghost i-work">Cancelar</button>
+          <button class="btn ghost i-done">Ver registro</button>
+          <button class="btn primary i-wait">Buscar consola</button>
+          <button class="btn primary i-work" disabled>Instalando…</button>
+          <button class="btn primary i-done">Finalizar</button>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+  const body = document.body;
+  const pct = document.getElementById('pct');
+  const bar = document.getElementById('barfill');
+  const ring = document.getElementById('ringfill');
+  const C = 2 * Math.PI * 56;
+
+  function render(state){
+    body.dataset.state = state;
+    const steps = document.querySelectorAll('.step');
+    let v = 0, active = 1;
+    if (state === 'working'){ v = 68; active = 3; }
+    if (state === 'done'){ v = 100; active = 5; }
+
+    pct.textContent = v + '%';
+    bar.style.width = v + '%';
+    ring.style.strokeDashoffset = C * (1 - v / 100);
+    ring.style.opacity = v === 0 ? 0 : 1;
+
+    steps.forEach((s, i) => {
+      const n = i + 1;
+      s.classList.toggle('done', n < active);
+      s.classList.toggle('active', n === active);
+      s.querySelector('.n').textContent = n < active ? '✓' : n;
+    });
+
+    document.querySelectorAll('.demo button').forEach(b =>
+      b.classList.toggle('on', b.dataset.set === state));
+  }
+
+  document.querySelectorAll('.demo button').forEach(b =>
+    b.addEventListener('click', () => render(b.dataset.set)));
+
+  const initial = new URLSearchParams(location.search).get('state');
+  render(['waiting','working','done'].includes(initial) ? initial : 'working');
+</script>
+</body>
+</html>

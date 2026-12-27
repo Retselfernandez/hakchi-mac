@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>hakchi-server</AssemblyName>
+    <RootNamespace>HakchiServer</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../HakchiMac.Fel/HakchiMac.Fel.csproj" />
+    <ProjectReference Include="../HakchiMac.Clovershell/HakchiMac.Clovershell.csproj" />
+    <ProjectReference Include="../HakchiMac.Usb/HakchiMac.Usb.csproj" />
+    <Content Include="../../ui/app.html" Link="ui/app.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../ui/logo.png" Link="ui/logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../ui/nes-front.png" Link="ui/nes-front.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

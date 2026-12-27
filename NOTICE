@@ -1,0 +1,13 @@
+hakchi-mac
+Copyright (C) 2026 @Retsel
+
+Este proyecto es un port nativo a macOS de partes de:
+
+  - hakchi2 CE  https://github.com/TeamShinkansen/Hakchi2-CE  (GPL-3.0)
+  - FelLib      https://github.com/TeamShinkansen/FelLib      (GPL-3.0)
+
+Los payloads incluidos en vendor/ (fes1.bin, uboot.bin, boot.img, basehmods.tar,
+hakchi.hmod) proceden de hakchi2 CE v3.9.3 y sus releases suplementarias, y se
+distribuyen bajo GPL-3.0. El texto completo de la licencia está en LICENSE.
+
+El icono (ui/logo.png) es obra de @Retsel.
