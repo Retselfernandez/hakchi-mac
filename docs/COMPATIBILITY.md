@@ -6,15 +6,16 @@
 |---|---|---|
 | NES Classic (USA/EUR) | ✅ Sync NES validado en hardware | 30 originales + juegos añadidos en lista única o carpetas opcionales |
 | Famicom / NES Japón | 🟡 Originales incluidos (`nes-jpn`/`hvcj-jpn`) | Sync NES usa la misma lógica; falta validación en hardware JP |
-| SNES Classic | ⏳ Pendiente | Requiere paquete Canoe/SFROM o RetroArch; la UI de la app ya reconoce el estado USB |
+| SNES Classic | 🟡 Implementado (Canoe/SFROM), pendiente validar en hardware | Convierte `.sfc/.smc/.sfrom` a SFROM con cabeceras de hakchi2 CE; dry-run y tests en verde; RetroArch cores pendientes |
 
 ## ROMs NES
 
 - Formato aceptado por el sync: `.nes` (iNES) con cabecera válida.
 - Mappers soportados por la UI/biblioteca: **0, 1, 2, 3, 4, 5, 7, 9, 10, 86,
   87, 184**.
-- `.fds` está reconocido en la biblioteca pero el sync actual solo empaqueta
-  `.nes` con Kachikachi (`--only-originals` sigue disponible).
+- `.fds`: soporte básico implementado (quita cabecera `FDS` de 16 bytes, CRC
+  tras cabecera, código `CLV-D-…`, `.desktop` con Kachikachi y
+  `--fds-auto-disk-side-switch-on-keypress`). Parches IPS de FDS pendientes.
 - Los juegos marcados por la biblioteca como **PAL** o mapper no soportado no
   se pueden seleccionar en la UI y el sync los omitiría.
 
@@ -50,8 +51,23 @@
 - Códigos de juego: `CLV-{prefix}-{5 letras del CRC32}` (`H` para NES); el
   CRC32 se calcula sobre el contenido de la ROM.
 
-## Pendiente de validar
+## SNES / SFROM
 
-- Sync SNES/Canoe (`.sfrom`) o cores RetroArch en NES Classic.
-- `.fds` y otros cores.
-- Pruebas de carpetas en pantalla y del sync real desde la UI en hardware.
+- Entrada: `.sfc`, `.smc` (cabecera copiadora de 512 bytes se elimina si el
+  tamaño no es múltiplo de 1024) y `.sfrom` ya convertido.
+- Detección LoROM/HiROM por checksum/complemento, título y heurística de
+  caracteres imprimibles; se rechazan ROMs sin título ni checksum válidos.
+- Presets conocidos (Super Mario World, F-Zero, Super Metroid, etc.), chips
+  SFX (`0x0C`), DSP1 y SA1; `SfromHeader1` (48 bytes) + ROM + `SfromHeader2`
+  (48 bytes).
+- `.desktop`: `Exec=/bin/clover-canoe-shvc-wr -rom /var/games/<code>/<code>.sfrom
+  --volume 100 -rollback-snapshot-period 600`, código `CLV-U-…`,
+  `SaveCount=3` si la ROM tiene SRAM.
+- RetroArch/cores adicionales: pendientes.
+
+## Pendiente de validar en hardware
+
+- Sync SNES/Canoe en SNES Classic y arranque real de cada juego.
+- `.fds` en NES Classic.
+- Pruebas de carpetas en pantalla y del sync real desde la UI.
+- Ver [docs/CONSOLE_TESTS.md](CONSOLE_TESTS.md) para el plan completo.

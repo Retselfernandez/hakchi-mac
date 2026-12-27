@@ -44,23 +44,23 @@ public static partial class SyncEngine
         report(new SyncProgress("mount", 10, "Montando partición de datos", "Montando /dev/nandc en " + options.MountPath + "."));
 
         var qMount = Quote(options.MountPath);
-        var mount = Execute(client,
+        var mount = ExecuteRetry(client,
             $"mkdir -p {qMount}; if ! test -d {qMount}/hakchi; then mount /dev/nandc {qMount} || exit 9; fi; test -d {qMount}/hakchi",
-            null, 15000);
+            15000, attempts: 2);
         if (mount.Code != 0)
             throw new InvalidOperationException(
                 $"no se pudo montar /dev/nandc (exit {mount.Code}): {mount.Stderr.Trim()}");
 
         var storage = $"{options.GameStorageRoot}/{region}";
         var qStorage = Quote(storage);
-        var mk = Execute(client, $"mkdir -p {qStorage}", null, 15000);
+        var mk = ExecuteRetry(client, $"mkdir -p {qStorage}", 15000);
         if (mk.Code != 0)
             throw new InvalidOperationException($"no se pudo crear {storage}: {mk.Stderr.Trim()}");
 
         var previous = SyncManifest.Load(options.ManifestPath);
         var token = previous is { Token.Length: > 0 } ? previous.Token : Guid.NewGuid().ToString("N");
         var markerPath = $"{storage}/.hakchi-mac.sync";
-        var remoteToken = Execute(client, $"cat {Quote(markerPath)} 2>/dev/null || true", null, 5000)
+        var remoteToken = ExecuteRetry(client, $"cat {Quote(markerPath)} 2>/dev/null || true", 5000)
             .Stdout.Trim();
         var tokenMatches = previous is not null &&
                            string.Equals(remoteToken, previous.Token, StringComparison.Ordinal);
@@ -79,7 +79,7 @@ public static partial class SyncEngine
         foreach (var batch in ChunkByLength(dirs.Select(d => $"{storage}/{d}"), 500))
         {
             var cmd = "mkdir -p " + string.Join(" ", batch.Select(Quote));
-            var r = Execute(client, cmd, null, 15000);
+            var r = ExecuteRetry(client, cmd, 15000);
             if (r.Code != 0)
                 throw new InvalidOperationException($"mkdir falló: {r.Stderr.Trim()}");
         }
@@ -93,7 +93,7 @@ public static partial class SyncEngine
             var desiredTop = plan.Files
                 .Select(f => f.RelativePath.Split('/')[0])
                 .ToHashSet(StringComparer.Ordinal);
-            var listing = Execute(client, $"ls -1 {qStorage} 2>/dev/null || true", null, 10000);
+            var listing = ExecuteRetry(client, $"ls -1 {qStorage} 2>/dev/null || true", 10000);
             foreach (var raw in listing.Stdout.Split('\n'))
             {
                 var name = raw.Trim();
@@ -118,7 +118,7 @@ public static partial class SyncEngine
         foreach (var dir in removeDirs)
         {
             if (!SafeRelativeDelete().IsMatch(dir)) continue;
-            var r = Execute(client, $"rm -rf {Quote($"{storage}/{dir}")}", null, 15000);
+            var r = ExecuteRetry(client, $"rm -rf {Quote($"{storage}/{dir}")}", 15000);
             if (r.Code != 0)
                 throw new InvalidOperationException($"no se pudo borrar {dir}: {r.Stderr.Trim()}");
             deleted++;
@@ -127,7 +127,7 @@ public static partial class SyncEngine
         foreach (var batch in ChunkByLength(diff.DeleteFiles.Select(f => $"{storage}/{f}"), 500))
         {
             var cmd = "rm -f " + string.Join(" ", batch.Select(Quote));
-            var r = Execute(client, cmd, null, 15000);
+            var r = ExecuteRetry(client, cmd, 15000);
             if (r.Code != 0)
                 throw new InvalidOperationException($"no se pudieron borrar archivos obsoletos: {r.Stderr.Trim()}");
             deleted += batch.Count;
@@ -153,12 +153,14 @@ public static partial class SyncEngine
 
         // 4) Marca de sincronización (permite sync incremental seguro)
         var markerBytes = Encoding.UTF8.GetBytes(token);
-        var markerResult = Execute(client, $"cat > {Quote(markerPath)}", new MemoryStream(markerBytes), 15000);
+        var markerResult = ExecuteRetry(client, $"cat > {Quote(markerPath)}", 15000,
+            () => new MemoryStream(markerBytes, writable: false));
         if (markerResult.Code != 0)
             throw new InvalidOperationException($"no se pudo escribir la marca de sync: {markerResult.Stderr.Trim()}");
 
         report(new SyncProgress("sync", 93, "Guardando cambios", "sync + desmontando la partición de datos."));
-        var umount = Execute(client, $"sync; umount {qMount}; sync", null, 30000);
+        var umount = ExecuteRetry(client, $"sync; umount {qMount}; sync", 30000,
+            attempts: 3, retryNonZero: true);
         if (umount.Code != 0)
             throw new InvalidOperationException($"no se pudo desmontar {options.MountPath}: {umount.Stderr.Trim()}");
 
@@ -260,7 +262,7 @@ public static partial class SyncEngine
     {
         try
         {
-            var r = Execute(client, "hakchi eval 'echo \"$sftype-$sfregion\"'", null, 10000);
+            var r = ExecuteRetry(client, "hakchi eval 'echo \"$sftype-$sfregion\"'", 10000);
             foreach (var raw in r.Stdout.Split('\n').Reverse())
             {
                 var line = raw.Trim();
@@ -274,12 +276,12 @@ public static partial class SyncEngine
 
         try
         {
-            var board = Execute(client, "cat /newroot/etc/clover/boardtype 2>/dev/null", null, 5000)
+            var board = ExecuteRetry(client, "cat /newroot/etc/clover/boardtype 2>/dev/null", 5000)
                 .Stdout.Trim();
-            var region = Execute(client, "cat /newroot/etc/clover/REGION 2>/dev/null", null, 5000)
+            var region = ExecuteRetry(client, "cat /newroot/etc/clover/REGION 2>/dev/null", 5000)
                 .Stdout.Trim();
-            var issue = Execute(client,
-                "grep -qF dp-hvcj /newroot/etc/issue 2>/dev/null && echo hvcj || true", null, 5000)
+            var issue = ExecuteRetry(client,
+                "grep -qF dp-hvcj /newroot/etc/issue 2>/dev/null && echo hvcj || true", 5000)
                 .Stdout.Trim();
 
             if (board.Length > 0 || region.Length > 0)
@@ -307,7 +309,7 @@ public static partial class SyncEngine
     {
         try
         {
-            var r = Execute(client, $"df -k {Quote(mount)}", null, 10000);
+            var r = ExecuteRetry(client, $"df -k {Quote(mount)}", 10000);
             var lines = r.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             for (var i = lines.Length - 1; i >= 0; i--)
             {
@@ -336,9 +338,16 @@ public static partial class SyncEngine
 
         try
         {
-            using var tar = File.OpenRead(tarPath);
-            var result = Execute(client, $"tar -x -C {Quote(storage)}", tar, 0);
-            if (result.Code == 0) return;
+            try
+            {
+                var result = ExecuteRetry(client, $"tar -x -C {Quote(storage)}", 0,
+                    () => File.OpenRead(tarPath), attempts: 2);
+                if (result.Code == 0) return;
+            }
+            catch (CloverException)
+            {
+                // cae al fallback archivo por archivo
+            }
         }
         finally
         {
@@ -349,8 +358,8 @@ public static partial class SyncEngine
         foreach (var file in batch)
         {
             var remote = $"{storage}/{file.RelativePath}";
-            using var content = new MemoryStream(file.Bytes, writable: false);
-            var result = Execute(client, $"cat > {Quote(remote)}", content, 0);
+            var result = ExecuteRetry(client, $"cat > {Quote(remote)}", 0,
+                () => new MemoryStream(file.Bytes, writable: false));
             if (result.Code != 0)
                 throw new InvalidOperationException(
                     $"falló la subida de {file.RelativePath} (exit {result.Code}): {result.Stderr.Trim()}");
@@ -372,6 +381,46 @@ public static partial class SyncEngine
             };
             writer.WriteEntry(entry);
         }
+    }
+
+    /// <summary>
+    /// Ejecuta un comando con reintentos y backoff ante errores transitorios
+    /// de USB/Clover; si retryNonZero, también reintenta códigos de salida != 0.
+    /// </summary>
+    private static (int Code, string Stdout, string Stderr) ExecuteRetry(
+        CloverClient client,
+        string command,
+        int timeoutMs,
+        Func<Stream?>? stdinFactory = null,
+        int attempts = 3,
+        bool retryNonZero = false)
+    {
+        Exception? lastError = null;
+        (int Code, string Stdout, string Stderr) lastResult = default;
+
+        for (var i = 0; i < attempts; i++)
+        {
+            try
+            {
+                using var stdin = stdinFactory?.Invoke();
+                lastResult = Execute(client, command, stdin, timeoutMs);
+                if (!retryNonZero || lastResult.Code == 0)
+                    return lastResult;
+                lastError = new InvalidOperationException(
+                    $"exit {lastResult.Code}: {lastResult.Stderr.Trim()}");
+            }
+            catch (CloverException ex)
+            {
+                lastError = ex;
+            }
+
+            if (i < attempts - 1)
+                Thread.Sleep(250 * (i + 1));
+        }
+
+        if (lastError is CloverException clover)
+            throw clover;
+        return lastResult;
     }
 
     private static (int Code, string Stdout, string Stderr) Execute(

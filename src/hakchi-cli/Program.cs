@@ -42,6 +42,7 @@ internal static class Program
                 ("clover", "install") => CloverInstall(args.Skip(2).ToArray()),
                 ("clover", "grow") => CloverGrow(args.Skip(2).ToArray()),
                 ("clover", "verify") => CloverVerify(),
+                ("clover", "backup2") => CloverBackup2(args.Skip(2).ToArray()),
                 ("install", _) => HakchiInstall(args.Skip(1).ToArray()),
                 ("sync", _) => SyncCommand(args.Skip(1).ToArray()),
                 ("restore", _) => RestoreCommand(args.Skip(1).ToArray()),
@@ -76,6 +77,7 @@ internal static class Program
         Console.WriteLine("  hakchi clover install [--yes]               (prepara hmods; --yes flashea)");
         Console.WriteLine("  hakchi clover grow [--yes]                  (expande partición; reinicia)");
         Console.WriteLine("  hakchi clover verify                        (estado tras instalar)");
+        Console.WriteLine("  hakchi clover backup2 [--out archivo]       (guarda backup2 de NAND)");
         Console.WriteLine("  hakchi install [--yes]                      (FEL -> memboot -> hmods -> boot)");
         Console.WriteLine("  hakchi sync [--dry-run] [--folders auto] [--max-per-folder N] [--only-originals]");
         Console.WriteLine("              [--region R] [--no-prune] [--reboot]  (requiere Clovershell)");
@@ -913,7 +915,9 @@ internal static class Program
             foreach (var file in plan.Files)
             {
                 if (!file.RelativePath.EndsWith(".desktop", StringComparison.Ordinal)) continue;
-                if (!file.RelativePath.Contains("CLV-H-", StringComparison.Ordinal)) continue;
+                if (!(file.RelativePath.Contains("CLV-H-", StringComparison.Ordinal) ||
+                      file.RelativePath.Contains("CLV-U-", StringComparison.Ordinal) ||
+                      file.RelativePath.Contains("CLV-D-", StringComparison.Ordinal))) continue;
                 var text = Encoding.UTF8.GetString(file.Bytes);
                 var name = text.Split('\n')
                     .FirstOrDefault(l => l.StartsWith("Name=", StringComparison.Ordinal))?[5..] ?? "?";
@@ -1083,6 +1087,58 @@ internal static class Program
         }
         catch (Exception ex)
         {
+            Error(ex.Message);
+            return 1;
+        }
+    }
+
+    private static int CloverBackup2(string[] args)
+    {
+        var output = Option(args, "--out") ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "hakchi", "dumps", $"backup2-{DateTime.Now:yyyyMMdd-HHmmss}.img");
+        var full = Path.GetFullPath(output);
+        var temp = full + ".part";
+
+        try
+        {
+            using var client = new CloverClient();
+            client.Connect();
+
+            var have = client.Execute("hakchi haveBackup2", null, null, null, 10000);
+            Console.WriteLine($"{Dim}  haveBackup2: exit {have}{Reset}");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            using (var fs = File.Create(temp))
+            using (var stderr = new MemoryStream())
+            {
+                var code = client.Execute("hakchi getBackup2", null, fs, stderr, 0);
+                if (code != 0 || fs.Length == 0)
+                    throw new InvalidOperationException(
+                        $"hakchi getBackup2 falló (exit {code}): {Encoding.UTF8.GetString(stderr.ToArray()).Trim()}");
+            }
+
+            using (var fs = File.OpenRead(temp))
+            {
+                var magic = new byte[8];
+                fs.ReadExactly(magic);
+                if (Encoding.ASCII.GetString(magic) != "ANDROID!")
+                    throw new InvalidOperationException("backup2 no es un Android bootimg válido");
+            }
+
+            File.Move(temp, full, overwrite: true);
+            Console.WriteLine($"{Green}OK{Reset} backup2 guardado · {full} · {new FileInfo(full).Length / 1024.0 / 1024.0:0.0} MB");
+            return 0;
+        }
+        catch (CloverException ex)
+        {
+            try { File.Delete(temp); } catch { }
+            Error(ex.Message);
+            return 2;
+        }
+        catch (Exception ex)
+        {
+            try { File.Delete(temp); } catch { }
             Error(ex.Message);
             return 1;
         }

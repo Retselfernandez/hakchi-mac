@@ -426,17 +426,24 @@ internal sealed class Flow
 
     public void Install()
     {
+        bool demo;
         lock (_gate)
         {
             if (_state == "running") return;
-            if (!_verified)
+            _mode = "install";
+            demo = _demo;
+            if (!demo && !_verified)
             {
                 Log("err", "install", "verifica la consola antes de instalar");
                 return;
             }
         }
 
-        lock (_gate) _mode = "install";
+        if (demo)
+        {
+            _ = Task.Run(RunInstallDemoAsync);
+            return;
+        }
 
         var dumps = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "hakchi", "dumps");
@@ -924,8 +931,8 @@ internal sealed class Flow
         Log("ok", "backup", $"kernel original guardado · {Path.GetFileName(output)}");
         SetStep(3, "done");
 
-        // F1 (escritura del mod) todavía no está implementado: nos detenemos aquí.
-        SetState("done", "Backup completado", "Modo lectura: aún no escribimos el mod.");
+        // El siguiente paso (flashear hakchi) lo lanza el botón Instalar hakchi.
+        SetState("done", "Backup completado", "Pulsa Instalar hakchi para escribir uboot y boot2.");
         SetProgress(100, "Backup completado", "Copia de seguridad del kernel original.", ["4,0 MB", "verificado"]);
         Emit(new { type = "done", summary = "Kernel original guardado", detail = output, partial = true });
     }
@@ -982,34 +989,48 @@ internal sealed class Flow
         Log("ok", "backup", "CRC32 9f3c1a02 · ok");
         Log("info", "dump", "kernel-20261128.bin · 4,0 MB");
         SetStep(3, "done");
-        SetStep(4, "active");
-        SetProgress(0,
-            "Escribiendo kernel personalizado",
-            "Instalando el kernel con soporte para juegos añadidos.",
-            ["0,0 MB / 4,1 MB", "2,1 MB/s"]);
+        SetState("done", "Backup completado (demo)", "Demo: pulsa Instalar hakchi para continuar.");
+        SetProgress(100, "Backup completado", "Copia de seguridad del kernel original (demo).", ["4,0 MB", "verificado"]);
+        Emit(new { type = "done", summary = "Kernel original guardado (demo)", detail = "demo", partial = true });
+    }
 
-        await Task.Delay(600, ct);
-        Log("info", "flash", "escribiendo kernel personalizado");
-
-        for (var i = 1; i <= 20; i++)
+    private async Task RunInstallDemoAsync()
+    {
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            await Task.Delay(70, ct);
-            SetProgress(i * 100.0 / 20,
-                "Escribiendo kernel personalizado",
-                "Instalando el kernel con soporte para juegos añadidos.",
-                [$"{i * 0.205:0.0} MB / 4,1 MB", "2,1 MB/s"]);
-        }
+            ResetSteps();
+            SetState("running", "Instalando hakchi (demo)", "Memboot y transferencia de módulos simulados.");
+            SetStep(1, "done");
+            SetStep(2, "done");
+            SetStep(3, "done");
+            SetStep(4, "active");
+            SetProgress(5, "Memboot", "Subiendo boot.img a RAM y ejecutando boota (demo).", ["boot.img"]);
+            await Task.Delay(300);
+            Log("ok", "install", "memboot enviado (demo)");
+            SetProgress(20, "Esperando Clovershell", "La consola está arrancando el kernel de RAM (demo).", ["boota"]);
+            await Task.Delay(300);
+            Log("ok", "clover", "shell online (demo)");
 
-        Log("ok", "flash", "verificado · 4,1 MB");
-        Log("ok", "sync", "24 juegos · 3,2 MB");
-        SetStep(4, "done");
-        SetState("done", "Todo listo", "Paso 4 de 4 · 4,1 MB escritos");
-        SetProgress(100, "Mod instalado correctamente",
-            "30 juegos originales intactos · 24 juegos añadidos · 3,2 MB libres.",
-            ["kernel-20261128.bin", "4,0 MB", "verificado"]);
-        Emit(new { type = "done", summary = "Instalación completa", detail = "24 juegos añadidos" });
-        Log("ok", "done", "instalación completa");
+            for (var i = 1; i <= 10; i++)
+            {
+                await Task.Delay(90);
+                var title = i < 5 ? "Transfiriendo basehmods" : i < 8 ? "Transfiriendo hakchi.hmod" : "Instalando módulos";
+                SetProgress(20 + i * 7.5, title, "Progreso simulado de instalación (demo).",
+                    i < 5 ? ["basehmods"] : i < 8 ? ["hakchi.hmod"] : ["uboot", "boot2"]);
+            }
+
+            Log("warn", "install", "boot ejecutado: se escribiría NAND (demo)");
+            SetStep(4, "done");
+            SetProgress(100, "Instalación lanzada", "La consola se reiniciaría en el kernel de hakchi (demo).", ["uboot", "boot2"]);
+            SetState("done", "Instalación completa (demo)", "Demo: no se ha escrito nada.");
+            Emit(new { type = "done", flowMode = "install", summary = "Instalación completa (demo)", detail = "demo" });
+            Log("ok", "install", "instalación demo completa");
+        }
+        catch (Exception ex)
+        {
+            Log("err", "install", ex.Message);
+            SetState("error", "No se pudo instalar", ex.Message);
+        }
     }
 
     // ---- state helpers -------------------------------------------------

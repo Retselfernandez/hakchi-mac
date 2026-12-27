@@ -50,9 +50,11 @@ con Windows x86 lenta.
 > (Circus Charlie, M.C. Kids, Little Nemo, los 4 Ninja Turtles, R.C. Pro-Am y
 > Baseball Stars). Se validaron el sync incremental (segunda pasada: 0 archivos
 > subidos), el control de capacidad, la limpieza de juegos quitados y el
-> reinicio automático. Las carpetas opcionales están implementadas
-> (`--folders auto`); faltan SNES/cores RetroArch y validar la instalación desde
-> la app. Mira [Estado](#-estado) y [docs/AUDIT.md](docs/AUDIT.md).
+> reinicio automático. Las carpetas opcionales (`--folders auto`), el
+> empaquetado **SNES/SFROM (Canoe)** y **FDS** están implementados y cubiertos
+> por tests/dry-run; faltan su validación en hardware, la instalación desde la
+> app y los cores RetroArch. Mira [docs/CONSOLE_TESTS.md](docs/CONSOLE_TESTS.md)
+> y [docs/AUDIT.md](docs/AUDIT.md).
 
 ---
 
@@ -63,7 +65,7 @@ con Windows x86 lenta.
 | **F0** | USB + FEL + verificación de board + backup del kernel | ✅ Validado en hardware (`0x00166700`) |
 | **F0.5** | Estado USB en vivo (FEL / normal / ninguna) + botón Verificar | ✅ Validado en hardware |
 | **F1** | Memboot, Clovershell, transferencia de hmods, `boot`, restore, grow, verify | ✅ Instalación persistente validada en hardware · grow/restore/instalación desde app pendientes |
-| **F2** | Sincronización de juegos (`.desktop`, carátulas, carpetas, saves, capacidad) | ✅ Sync NES validado en hardware (39 juegos, incremental, reinicio; app + CLI) · SNES/cores pendientes |
+| **F2** | Sincronización de juegos (`.desktop`, carátulas, carpetas, saves, capacidad) | ✅ NES validado en hardware (39 juegos, incremental, reinicio; app + CLI) · 🟡 SNES/SFROM + FDS implementados (pendiente hardware) · RetroArch pendiente |
 | **F3** | QA/CI, firma y notarización, documentación | 🟡 Parcial |
 
 Plan completo: [docs/ROADMAP.md](docs/ROADMAP.md) · Auditoría y trabajo restante:
@@ -82,7 +84,7 @@ Plan completo: [docs/ROADMAP.md](docs/ROADMAP.md) · Auditoría y trabajo restan
 | 🧩 | **Cadena de instalación** | FEL → memboot → Clovershell → basehmods + `hakchi.hmod` → `boot` |
 | 🛟 | **Protecciones** | Backup obligatorio, confirmación explícita / `--yes`, restauración del kernel stock (`hakchi restore`) |
 | 📚 | **Biblioteca** | Galería de carátulas, paginación de 120, validación de mapper/región, selección |
-| 🎮 | **Sync de juegos NES** | `.desktop` + ROM + carátula PNG, código CRC32, subida por Clovershell, manifiesto incremental, limpieza, capacidad, carpetas opcionales |
+| 🎮 | **Sync de juegos** | NES/FDS/SNES (Canoe SFROM), `.desktop` + carátula, código CRC32, subida tar por Clovershell, manifiesto incremental, limpieza, capacidad, carpetas opcionales, reintentos/backoff |
 | 🖥️ | **App nativa** | Shell Swift WKWebView + servidor .NET local, actualizaciones SSE |
 | 💡 | **LED reactivo** | El LED frontal de la NES se pone verde solo tras verificar FEL |
 | 🧪 | **Tests** | Transporte USB falso que valida el framing de Clovershell sin hardware |
@@ -228,7 +230,8 @@ una consola SNES o cores de RetroArch en una NES Classic.
   **validación de Origin** y **token de sesión** (`X-Hakchi-Token`) en todo POST
   `/api/*`, además de CSP / `nosniff` / frame-deny.
 - Los payloads se verifican con un **manifiesto SHA-256** antes de
-  instalar/sincronizar (`./hakchi payload verify`).
+  instalar/sincronizar (`./hakchi payload verify`). `scripts/notarize.sh` queda
+  listo para firma Developer ID + notarización cuando haya credenciales Apple.
 - Sin telemetría ni llamadas de red salientes desde la app.
 - Ver [docs/AUDIT.md](docs/AUDIT.md) para la auditoría y el endurecimiento
   pendiente (notarización Developer ID).
@@ -263,6 +266,7 @@ dotnet run --project tests/Sync.Tests -c Release
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — guía de usuario (app, CLI, sync, saves)
 - [docs/RECOVERY.md](docs/RECOVERY.md) — recuperación y vuelta a stock
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) — mappers, regiones y límites
+- [docs/CONSOLE_TESTS.md](docs/CONSOLE_TESTS.md) — plan de pruebas con consola (FEL, instalación, sync, SNES, FDS, saves, restore)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — referencia completa de desarrollo
 - [docs/index.html](docs/index.html) — landing bilingüe
 

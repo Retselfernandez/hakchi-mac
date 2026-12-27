@@ -76,6 +76,29 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
 - [x] **Distribución**: `scripts/package-release.sh` (verifica payloads, compila
       la app, crea `dist/hakchi-mac-<version>.zip` + SHA-256 con `ditto`).
 
+- [~] **SNES/SFROM (Canoe)** (`SnesSfrom.cs`): detección LoROM/HiROM,
+      cabecera copiadora de 512 bytes, 40 presets de hakchi2 CE, chips
+      SFX/DSP1/SA1, `SfromHeader1/2` (48+48 bytes), `.desktop` Canoe `CLV-U-…`,
+      `SaveCount=3` con SRAM. Tests unitarios y dry-run con 3/4 ROMs SNES de la
+      biblioteca (Astrohawk sin cabecera válida se omite con aviso). Pendiente
+      validar en SNES Classic.
+- [~] **FDS**: quita cabecera `FDS` de 16 bytes, CRC tras cabecera, código
+      `CLV-D-…`, `.desktop` Kachikachi con
+      `--fds-auto-disk-side-switch-on-keypress`. Tests y dry-run; pendiente
+      probar en NES Classic y parches IPS.
+- [~] **Robustez NAND/USB**: `ExecuteRetry` con backoff en SyncEngine (mount,
+      mkdir, ls, rm, tar, fallback cat, marker, umount con reintento en
+      exit!=0) y mensajes de error por etapa. Pendiente prueba real de fallos.
+- [~] **`hakchi clover backup2`**: lee `hakchi haveBackup2` + `hakchi getBackup2`
+      y guarda/valida un Android bootimg (`ANDROID!`). Pendiente hardware.
+- [x] **Flujo demo de instalación**: `RunDemo` termina en backup parcial y
+      `Install()` en `--demo` simula memboot/Clovershell/módulos/boot; smoke
+      server y Playwright validan backup → modal → instalación → done.
+- [x] **Plan de pruebas de consola**: `docs/CONSOLE_TESTS.md` (T1–T15 con pasos,
+      resultados esperados, evidencia y criterio de cierre).
+- [~] **Notarización preparada**: `scripts/notarize.sh` (Developer ID +
+      hardened runtime + notarytool + staple); requiere credenciales Apple.
+
 ## F1 · Instalación (validado en hardware; pendientes menores)
 
 - [x] `memboot`: subir `boot-clover.img` a RAM (`transfer_base_m`) y ejecutar
@@ -87,7 +110,8 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
       falso (`tests/Clover.Tests`) y en hardware.
 - [x] Backup rápido en la app: un solo comando de U-Boot y progreso por bytes
       (antes: 32 comandos, ~3 min).
-- [ ] Backup en consola (`hakchi getBackup2`) y partición de respaldo.
+- [~] Backup en consola: `hakchi clover backup2 [--out archivo]` implementado
+      (`haveBackup2`/`getBackup2`, validación `ANDROID!`); pendiente hardware.
 - [x] Escritura/validación de kernel: `hakchi clover check-kernel` y
       `flash-kernel --yes` (`sntool` + `hakchi flashBoot2`).
 - [x] Instalación completa: `hakchi install [--yes]` orquesta
@@ -104,7 +128,8 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
 - [~] Verificación post-install: `hakchi clover verify` (uname, df, versión).
 - [~] Restauración del kernel original desde el dump (`hakchi restore [--yes]`):
       implementado con `--list`/`--dump`; no ejecutado sobre la consola instalada.
-- [ ] Manejo de reconexión/reintentos y errores de NAND.
+- [~] Manejo de reintentos/backoff y errores por etapa en SyncEngine; pendiente
+      probar desconexiones reales en hardware.
 - [x] Prueba completa en consola real (NES Classic del usuario): instalación
       persistente, reinicio y biblioteca completa visible.
 
@@ -138,8 +163,9 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
 - [~] Integración en la app (botón Sync, modal, progreso, selección → consola,
       flujo FEL → memboot → sync → `reboot -f`): implementada y UI probada en
       navegador; falta ejecutar el sync real desde la UI con la consola en FEL.
-- [ ] Soporte SNES/cores (Canoe/SFROM o RetroArch): pendiente; hoy los juegos
-      SNES se omiten con aviso.
+- [~] Soporte SNES Canoe/SFROM implementado (ver HECHO); pendiente validación
+      en SNES Classic. RetroArch/cores adicionales: pendientes.
+- [~] Soporte FDS implementado; pendiente hardware y parches IPS.
 - [x] Backup/restauración de saves y save-states: `hakchi saves backup
       [--out archivo.tar]` y `hakchi saves restore archivo.tar --yes`
       (tar de `clover/profiles/0` en nandc; restore exige `--yes`).

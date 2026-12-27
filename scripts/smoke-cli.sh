@@ -40,6 +40,40 @@ grep -Eq "carpetas: [1-9]" "$TMP/sync-folders.log" || fail "folders auto no gene
 grep -q "originales: 30" "$TMP/sync-folders.log" || fail "folders auto sin 30 originales"
 pass "dry-run NES con carpetas (30 juegos / máx 10)"
 
+# --- SNES (SFROM) y FDS en dry-run ---
+mkdir -p "$TMP/roms/nes" "$TMP/roms/snes"
+python3 - "$TMP/roms" <<'PY'
+import pathlib, struct, sys
+root = pathlib.Path(sys.argv[1])
+(root / "nes" / "Disk Game (J).fds").write_bytes(b"FDS\x1a" + bytes(12) + bytes(range(32)))
+d = bytearray(0x8000)
+off = 0x7FC0
+d[off:off+21] = b"TEST GAME".ljust(21, b" ")
+d[off+21] = 0
+d[off+22] = 0
+d[off+24] = 1
+struct.pack_into("<HH", d, off+28, 0x1234 ^ 0xFFFF, 0x1234)
+(root / "snes" / "Test Game (U).sfc").write_bytes(d)
+PY
+printf '{"ids":["nes/Disk Game (J).fds"]}' > "$TMP/fds-selection.json"
+./hakchi sync --dry-run --folders none --library-dir "$TMP/roms" \
+  --selection "$TMP/fds-selection.json" --originals vendor/originals.tar \
+  > "$TMP/sync-fds.log" 2>&1 || { cat "$TMP/sync-fds.log" >&2; fail "dry-run FDS falló"; }
+clean "$TMP/sync-fds.log" > "$TMP/sync-fds.clean"
+grep -q "CLV-D-" "$TMP/sync-fds.clean" || fail "FDS sin código CLV-D"
+grep -q "añadidos: 1" "$TMP/sync-fds.clean" || fail "FDS no se añadió al plan"
+pass "dry-run FDS (cabecera FDS, código CLV-D)"
+
+printf '{"ids":["snes/Test Game (U).sfc"]}' > "$TMP/snes-selection.json"
+./hakchi sync --dry-run --region snes-usa --folders none --library-dir "$TMP/roms" \
+  --selection "$TMP/snes-selection.json" --originals vendor/originals.tar \
+  > "$TMP/sync-snes.log" 2>&1 || { cat "$TMP/sync-snes.log" >&2; fail "dry-run SNES falló"; }
+clean "$TMP/sync-snes.log" > "$TMP/sync-snes.clean"
+grep -q "CLV-U-" "$TMP/sync-snes.clean" || fail "SNES sin código CLV-U"
+grep -q "añadidos: 1" "$TMP/sync-snes.clean" || fail "SNES no se añadió al plan"
+grep -q "originales: 21" "$TMP/sync-snes.clean" || fail "SNES sin 21 originales"
+pass "dry-run SNES/SFROM (LoROM, código CLV-U, 21 originales)"
+
 # --- restore (solo lectura / negativa sin --yes) ---
 ./hakchi restore --list > "$TMP/restore-list.log"
 grep -q "Backups disponibles" "$TMP/restore-list.log" || fail "restore --list sin salida esperada"
@@ -59,6 +93,7 @@ pass "saves restore valida archivo"
 ./hakchi --help | grep -q "hakchi sync" || fail "ayuda sin comando sync"
 ./hakchi --help | grep -q "hakchi payload verify" || fail "ayuda sin payload verify"
 ./hakchi --help | grep -q "hakchi saves backup" || fail "ayuda sin saves backup"
+./hakchi --help | grep -q "hakchi clover backup2" || fail "ayuda sin clover backup2"
 pass "ayuda CLI completa"
 
 echo "CLI: todo OK"

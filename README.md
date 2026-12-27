@@ -47,8 +47,10 @@ LibUsbDotNet). On Apple Silicon the usual workaround is a slow x86 Windows VM.
 > (Circus Charlie, M.C. Kids, Little Nemo, the 4 Ninja Turtles titles,
 > R.C. Pro-Am and Baseball Stars). Incremental sync (second pass uploads
 > 0 files), capacity check, stale-game cleanup and automatic reboot were
-> validated. Optional folders are implemented (`--folders auto`); SNES /
-> RetroArch cores and in-app install validation are still pending.
+> validated. Optional folders (`--folders auto`), **SNES/SFROM (Canoe)** and
+> **FDS** packaging are implemented and covered by tests/dry-run; their
+> hardware validation, in-app install validation and RetroArch cores are
+> pending. See [docs/CONSOLE_TESTS.md](docs/CONSOLE_TESTS.md).
 > See [Status](#-status) and [docs/AUDIT.md](docs/AUDIT.md).
 
 ---
@@ -60,7 +62,7 @@ LibUsbDotNet). On Apple Silicon the usual workaround is a slow x86 Windows VM.
 | **F0** | USB + FEL + board verification + kernel backup | ✅ Validated on hardware (`0x00166700`) |
 | **F0.5** | Live USB state (FEL / normal / none) + Verify button | ✅ Validated on hardware |
 | **F1** | Memboot, Clovershell, hmods transfer, `boot`, restore, grow, verify | ✅ Persistent install validated on hardware · grow/restore/app install pending |
-| **F2** | Game sync (`.desktop`, covers, folders, saves, capacity) | ✅ NES sync validated on hardware (39 games, incremental, rebooting; app + CLI) · SNES/cores pending |
+| **F2** | Game sync (`.desktop`, covers, folders, saves, capacity) | ✅ NES validated on hardware (39 games, incremental, reboot, app + CLI) · 🟡 SNES/SFROM + FDS implemented (pending hardware) · RetroArch pending |
 | **F3** | QA/CI, signing & notarization, docs | 🟡 Partial |
 
 Full plan: [docs/ROADMAP.md](docs/ROADMAP.md) · Audit & remaining work:
@@ -79,7 +81,7 @@ Full plan: [docs/ROADMAP.md](docs/ROADMAP.md) · Audit & remaining work:
 | 🧩 | **Install chain** | FEL → memboot → Clovershell → basehmods + `hakchi.hmod` → `boot` |
 | 🛟 | **Safety gates** | Backup required, explicit confirmation / `--yes`, stock-kernel restore (`hakchi restore`) |
 | 📚 | **Library** | Cover gallery, 120-per-page pagination, mapper/region validation, selection |
-| 🎮 | **NES game sync** | `.desktop` + ROM + PNG cover, CRC32 code, Clovershell upload, incremental manifest, pruning, capacity, optional folders |
+| 🎮 | **Game sync** | NES/FDS/SNES (Canoe SFROM), `.desktop` + cover, CRC32 code, Clovershell tar upload, incremental manifest, pruning, capacity, optional folders, retries/backoff |
 | 🖥️ | **Native app** | Swift WKWebView shell + local .NET server, SSE live updates |
 | 💡 | **Reactive LED** | The NES front LED goes green only after FEL is verified |
 | 🧪 | **Tests** | Fake USB transport validates Clovershell framing without hardware |
@@ -225,7 +227,8 @@ or RetroArch cores on a NES Classic.
   a per-run **session token** (`X-Hakchi-Token`) on every POST `/api/*`, plus
   CSP / `nosniff` / frame-deny headers.
 - Payloads are verified against a **SHA-256 manifest** before install/sync
-  (`./hakchi payload verify`).
+  (`./hakchi payload verify`). `scripts/notarize.sh` is ready for Developer ID
+  signing + notarization when Apple credentials are provided.
 - No telemetry and no outbound network calls from the app.
 - See [docs/AUDIT.md](docs/AUDIT.md) for the audit and remaining hardening
   (Developer ID notarization).
@@ -259,6 +262,7 @@ dotnet run --project tests/Sync.Tests -c Release
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — user guide (app, CLI, sync, saves)
 - [docs/RECOVERY.md](docs/RECOVERY.md) — recovery and stock restore
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) — mappers, regions and limits
+- [docs/CONSOLE_TESTS.md](docs/CONSOLE_TESTS.md) — hardware test plan (FEL, install, sync, SNES, FDS, saves, restore)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — full development reference
 - [docs/index.html](docs/index.html) — bilingual landing page
 

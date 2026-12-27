@@ -7,13 +7,13 @@
 | USB + FEL + verificación + backup | Probado en hardware real | 100 % |
 | Memboot + Clovershell + exec/upload | Probado en hardware real + tests con transporte falso | 100 % |
 | Instalación hakchi (hmods + boot) | Instalación persistente validada en consola; falta validar el flujo desde la app | 95 % |
-| Grow / restore / verify | CLI implementado; `hakchi restore` añadido; grow y restore sin ensayar en la consola ya instalada | 65 % |
-| Sincronización de juegos (F2) | Sync NES validado en hardware: 39 juegos, incremental, limpieza, capacidad, reinicio y app; carpetas opcionales no probadas en pantalla; SNES pendiente | 85 % |
-| App (UI, estados, modal, sync, instalación) | Biblioteca/modal/sync integrados y probados en navegador; sync real desde la UI e instalación desde UI pendientes de ensayo en hardware | 85 % |
-| Seguridad y higiene | Host/Origin/CSP + token de sesión + manifiesto SHA-256; falta notarización | 85 % |
-| QA / CI / distribución | Clover.Tests + Sync.Tests + smoke CLI/servidor/UI + CI verde + zip release; falta notarización | 75 % |
+| Grow / restore / verify / backup2 | CLI implementado (`restore`, `backup2`, `grow`, `verify`); restore/grow/backup2 sin ensayar en hardware | 75 % |
+| Sincronización de juegos (F2) | NES validado en hardware; SNES/SFROM y FDS implementados con tests/dry-run; carpetas y SNES/FDS pendientes de pantalla/hardware; RetroArch pendiente | 90 % |
+| App (UI, estados, modal, sync, instalación) | Biblioteca/modal/sync/install demo probados en navegador; sync e instalación reales pendientes de hardware | 88 % |
+| Seguridad y higiene | Host/Origin/CSP + token + manifiesto SHA-256; notarización preparada, falta ejecutarla con credenciales Apple | 88 % |
+| QA / CI / distribución | Tests + smoke CLI/servidor/UI (incluye SNES/FDS y backup→install→sync demo) + CI + zip + plan de pruebas de consola; falta notarización | 82 % |
 
-**Global: ~87 %** para un producto completo que instale hakchi y añada juegos.
+**Global: ~90 %** para un producto completo que instale hakchi y añada juegos.
 
 ## Validación en hardware (2026-12-27)
 
@@ -113,19 +113,47 @@ Pendiente (defensa en profundidad):
 - Documentación nueva: guía de usuario, recuperación, compatibilidad y
   actualización de desarrollo; script de release `.zip` + SHA-256.
 
-## Plan para cerrar el ~13 % restante
+## Tercera pasada sin consola (2026-12-27) y auditoría
+
+Implementado: SNES/SFROM (Canoe), FDS, reintentos/backoff y errores NAND,
+`clover backup2`, flujo demo de instalación, `scripts/notarize.sh`,
+`docs/CONSOLE_TESTS.md`, smoke tests ampliados.
+
+Hallazgos de auditoría y correcciones:
+
+1. **SNES corrupta aceptada** — una ROM de 64 KB a ceros pasaba la heurística
+   `titleLo == titleHi && (RomMakeup & 1) == 0`. Corregido: se rechaza si no
+   hay título ni checksum válido en LoROM/HiROM. Test de regresión añadido.
+2. **CLI no listaba juegos añadidos SNES/FDS** — `PrintSyncSummary` filtraba
+   solo códigos `CLV-H-`. Corregido para incluir `CLV-U-` y `CLV-D-`.
+3. **Cabecera FDS de exactamente 16 bytes** — el chequeo usaba `> 16` y no
+   quitaba la cabecera en ese borde. Corregido a `>= 16` (y `.fds` vacío se
+   omite).
+4. **Tamaño de `SfromHeader2`** — verificado contra el struct `Pack=1` de
+   hakchi2 CE: 48 bytes (no 52); tests comprueban offsets y tamaño total
+   `ROM + 96`.
+5. **Presets SNES** — comparados automáticamente con `SnesGame.cs`: 40 activos,
+   0 diferencias (los 6 ausentes están comentados en hakchi CE).
+6. **`smoke-server` usaba binario viejo** tras cambiar el flujo demo: se
+   corrigió el orden de verificación (build server antes del smoke) y CI
+   compila servidor antes de ejecutarlo.
+
+Auditoría verificada con: `Clover.Tests`, `Sync.Tests` (incluye SNES/FDS/SHA),
+`smoke-cli.sh` (9 checks), `smoke-server.sh` (backup→install→sync demo),
+`check-ui.sh`, Playwright (flujo demo completo, 0 errores de consola),
+`payload verify`, `package-release.sh` y CI en GitHub.
+
+## Plan para cerrar el ~10 % restante
 
 1. ~~Validación F1 en hardware~~ ✅ hecho (instalación persistente).
-2. ~~F2 NES~~ ✅ validado en hardware (39 juegos, incremental, limpieza,
-   capacidad, reinicio, app integrada). Pendiente:
-   - Probar el **sync real desde la UI** con la consola en FEL y las **carpetas**
-     en pantalla (el usuario prefiere lista única).
-   - **SNES/cores**: Canoe/SFROM o RetroArch; hoy SNES se omite con aviso.
-   - Save-states: exportar/importar (los saves ya se preservan en el sync).
+2. ~~F2 NES~~ ✅ validado en hardware; **SNES/SFROM + FDS implementados**.
+   Pendiente: ejecutar `docs/CONSOLE_TESTS.md` (T1–T15): sync real desde UI,
+   carpetas en pantalla, SNES Classic, FDS, saves, restore, grow, backup2 y
+   errores/retries. RetroArch cores y parches IPS FDS siguen pendientes.
 3. **Pendientes de F1**: grow, restaurar kernel stock (`hakchi restore`) en
    ensayo real, verify final y validación de la instalación desde la app.
 4. **App**: estados de error, reconexión y refresco tras sync.
-5. **Tests/CI**: GitHub Actions (build + Clover.Tests + Sync.Tests), tests de
-   endpoints y release firmada/notarizada.
-6. **Docs**: guía de usuario, recuperación (brick → reflashear), matriz de
-   compatibilidad de mappers/regiones.
+5. **Tests/CI**: GitHub Actions (build + tests + smoke) ✅; falta notarizar con
+   credenciales Apple.
+6. **Docs**: guía de usuario, recuperación, compatibilidad y plan de pruebas de
+   consola ✅.

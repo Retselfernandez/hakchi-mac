@@ -8,19 +8,32 @@ public static class DesktopBuilder
     public const string NesApplication = "/bin/clover-kachikachi-wr";
     public const string NesDefaultArgs =
         "--guest-overscan-dimensions 0,0,9,3 --initial-fadein-durations 3,2 --volume 75 --enable-armet";
+    public const string FdsDefaultArgs =
+        "--guest-overscan-dimensions 0,0,9,3 --initial-fadein-durations 10,2 --volume 75 --enable-armet --fds-auto-disk-side-switch-on-keypress";
+    public const string SnesApplication = "/bin/clover-canoe-shvc-wr -rom";
+    public const string SnesDefaultArgs = "--volume 100 -rollback-snapshot-period 600";
 
     public const string FolderExec = "/bin/chmenu";
     public const string GamesPath = "/var/games";
     public const string SavesPath = "/var/saves";
 
-    public static string NesGame(string code, string title)
+    public static string NesGame(string code, string title, int saveCount = 0) =>
+        Game(code, title, $"{NesApplication} {GamesPath}/{code}/{code}.nes {NesDefaultArgs}", saveCount);
+
+    public static string FdsGame(string code, string title) =>
+        Game(code, title, $"{NesApplication} {GamesPath}/{code}/{code}.fds {FdsDefaultArgs}", 0);
+
+    public static string SnesGame(string code, string title, int saveCount = 0) =>
+        Game(code, title, $"{SnesApplication} {GamesPath}/{code}/{code}.sfrom {SnesDefaultArgs}", saveCount);
+
+    private static string Game(string code, string title, string exec, int saveCount)
     {
         title = RegexSafeTitle(title);
         var sort = title.ToLowerInvariant();
         return $"""
             [Desktop Entry]
             Type=Application
-            Exec={NesApplication} {GamesPath}/{code}/{code}.nes {NesDefaultArgs}
+            Exec={exec}
             Path={SavesPath}/{code}
             Name={title}
             CePrefix=
@@ -33,7 +46,7 @@ public static class DesktopBuilder
             Players=1
             Simultaneous=0
             ReleaseDate=
-            SaveCount=0
+            SaveCount={saveCount}
             SortRawTitle={sort}
             SortRawPublisher=
             Copyright=

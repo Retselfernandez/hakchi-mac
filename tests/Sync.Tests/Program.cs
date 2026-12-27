@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using HakchiMac.Sync;
 
@@ -45,6 +46,30 @@ internal static class Program
                 ? new FolderArt([1], [2], [3], [4])
                 : null,
             warnings);
+    }
+
+    private static byte[] SnesRom(
+        int size, bool hiRom, string title, byte romType = 0x00, byte sramSize = 0,
+        byte romMakeup = 0, byte[]? copierHeader = null)
+    {
+        var rom = new byte[size];
+        var off = hiRom ? 0xFFC0 : 0x7FC0;
+        var t = Encoding.ASCII.GetBytes(title);
+        Array.Fill(rom, (byte)0x20, off, 21);
+        Array.Copy(t, 0, rom, off, Math.Min(21, t.Length));
+        rom[off + 21] = romMakeup;
+        rom[off + 22] = romType;
+        rom[off + 23] = 0x09;
+        rom[off + 24] = sramSize;
+        rom[off + 25] = 0x01;
+        const ushort checksum = 0x1234;
+        BinaryPrimitives.WriteUInt16LittleEndian(rom.AsSpan(off + 28), (ushort)(checksum ^ 0xFFFF));
+        BinaryPrimitives.WriteUInt16LittleEndian(rom.AsSpan(off + 30), checksum);
+        if (copierHeader is null) return rom;
+        var withHeader = new byte[copierHeader.Length + rom.Length];
+        Array.Copy(copierHeader, withHeader, copierHeader.Length);
+        Array.Copy(rom, 0, withHeader, copierHeader.Length, rom.Length);
+        return withHeader;
     }
 
     private static int Main()
@@ -183,6 +208,116 @@ internal static class Program
         var backDesktop = Encoding.UTF8.GetString(
             folded.Files.First(f => f.RelativePath == "001/CLV-S-00000/CLV-S-00000.desktop").Bytes);
         Check("carpetas: Exec chmenu 000", backDesktop.Contains("Exec=/bin/chmenu 000 /var/games"));
+
+
+        // --- SNES / SFROM ---
+        var loRom = SnesRom(0x8000, hiRom: false, "TEST GAME", sramSize: 1);
+        var snesResult = SnesSfrom.Convert(loRom);
+        Check("snes: longitud sfrom", snesResult.Sfrom.Length == 0x8000 + 96, snesResult.Sfrom.Length.ToString());
+        Check("snes: LoRom detectado", snesResult.RomType == SnesRomType.LoRom);
+        Check("snes: título", snesResult.GameTitle == "TEST GAME", snesResult.GameTitle);
+        Check("snes: crc de ROM original", snesResult.Crc32 == Crc32.Compute(loRom));
+        Check("snes: SaveCount con SRAM", snesResult.SaveCount == 3, snesResult.SaveCount.ToString());
+        Check("snes: código CLV-U",
+            Crc32.GenerateCode(snesResult.Crc32, 'U').StartsWith("CLV-U-", StringComparison.Ordinal));
+        Check("snes: header1 Unknown1", BinaryPrimitives.ReadUInt32LittleEndian(snesResult.Sfrom.AsSpan(0x00)) == 0x100);
+        Check("snes: header1 FileSize", BinaryPrimitives.ReadUInt32LittleEndian(snesResult.Sfrom.AsSpan(0x04)) == snesResult.Sfrom.Length);
+        Check("snes: header1 RomEnd", BinaryPrimitives.ReadUInt32LittleEndian(snesResult.Sfrom.AsSpan(0x0C)) == 48 + 0x8000);
+        Check("snes: header1 FooterStart", BinaryPrimitives.ReadUInt32LittleEndian(snesResult.Sfrom.AsSpan(0x10)) == snesResult.Sfrom.Length);
+        Check("snes: header1 Header2", BinaryPrimitives.ReadUInt32LittleEndian(snesResult.Sfrom.AsSpan(0x14)) == 48 + 0x8000);
+        Check("snes: header1 Header3", BinaryPrimitives.ReadUInt32LittleEndian(snesResult.Sfrom.AsSpan(0x18)) == snesResult.Sfrom.Length);
+        Check("snes: header1 Flags", BinaryPrimitives.ReadUInt32LittleEndian(snesResult.Sfrom.AsSpan(0x20)) == 48 + 0x8000 + 27);
+        Check("snes: VCGameID", Encoding.ASCII.GetString(snesResult.Sfrom, 0x24, 8) == "WUP-XXXX");
+        var h2 = 48 + 0x8000;
+        Check("snes: header2 FPS/Size", snesResult.Sfrom[h2] == 60 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(snesResult.Sfrom.AsSpan(h2 + 1)) == 0x8000);
+        Check("snes: header2 preset/ctrl/vol/type",
+            BinaryPrimitives.ReadUInt16LittleEndian(snesResult.Sfrom.AsSpan(h2 + 0x0D)) == 0 &&
+            snesResult.Sfrom[h2 + 0x0F] == 2 && snesResult.Sfrom[h2 + 0x10] == 0x5A &&
+            snesResult.Sfrom[h2 + 0x11] == 0x14);
+        Check("snes: header2 unknown3/4",
+            BinaryPrimitives.ReadUInt32LittleEndian(snesResult.Sfrom.AsSpan(h2 + 0x1B)) == 1 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(snesResult.Sfrom.AsSpan(h2 + 0x1F)) == 1);
+        Check("snes: sin SRAM SaveCount 0",
+            SnesSfrom.Convert(SnesRom(0x8000, false, "NO SRAM", sramSize: 0)).SaveCount == 0);
+
+        var hiResult = SnesSfrom.Convert(SnesRom(0x10000, hiRom: true, "HI GAME", romMakeup: 1));
+        Check("snes: HiRom detectado", hiResult.RomType == SnesRomType.HiRom && hiResult.GameTitle == "HI GAME",
+            $"{hiResult.RomType}/{hiResult.GameTitle}");
+        Check("snes: header2 HiRom", hiResult.Sfrom[48 + 0x10000 + 0x11] == 0x15);
+
+        var presetResult = SnesSfrom.Convert(SnesRom(0x8000, false, "SUPER MARIOWORLD"));
+        Check("snes: preset conocido", presetResult.PresetId == 0x1011, presetResult.PresetId.ToString("X4"));
+        var sfx = SnesSfrom.Convert(SnesRom(0x8000, false, "SFX GAME", romType: 0x13));
+        Check("snes: chip SFX", sfx.Chip == 0x0C, sfx.Chip.ToString("X2"));
+        var dsp = SnesSfrom.Convert(SnesRom(0x8000, false, "DSP GAME", romType: 0x03));
+        Check("snes: preset DSP1", dsp.PresetId == 0x10BD, dsp.PresetId.ToString("X4"));
+        var sa1 = SnesSfrom.Convert(SnesRom(0x8000, false, "SA1 GAME", romType: 0x34));
+        Check("snes: preset SA1", sa1.PresetId == 0x109C, sa1.PresetId.ToString("X4"));
+
+        var header = new byte[512];
+        Array.Fill(header, (byte)0xAA);
+        var withCopier = SnesRom(0x8000, false, "COPIER GAME", copierHeader: header);
+        Check("snes: tamaño con cabecera copiadora no múltiplo de 1024", withCopier.Length % 1024 != 0);
+        var copierResult = SnesSfrom.Convert(withCopier);
+        Check("snes: quita cabecera copiadora",
+            copierResult.Sfrom.Length == 0x8000 + 96 &&
+            copierResult.Crc32 == Crc32.Compute(loRom[..0x8000].Length == 0x8000
+                ? withCopier[512..] : withCopier));
+        Check("snes: copier header fuera del sfrom",
+            Encoding.ASCII.GetString(copierResult.Sfrom, 48 + 0x7FC0, 11) == "COPIER GAME");
+
+        var corruptRejected = false;
+        try { SnesSfrom.Convert(new byte[0x10000]); }
+        catch (InvalidOperationException) { corruptRejected = true; }
+        Check("snes: rom corrupta rechazada", corruptRejected);
+
+        // --- GamePackager SNES/FDS ---
+        var tempDir = Path.Combine(Path.GetTempPath(), $"sync-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var sfcPath = Path.Combine(tempDir, "Test Game (U).sfc");
+            File.WriteAllBytes(sfcPath, loRom);
+            var coverPath = Path.Combine(tempDir, "cover.jpg");
+            File.WriteAllBytes(coverPath, [0xFF, 0xD8, 0xFF]);
+            var warningsSnes = new List<string>();
+            var sn = GamePackager.Build(
+                new SyncGameInput("snes/Test Game (U).sfc", "SNES", "Test Game", sfcPath, coverPath),
+                warningsSnes, tempDir, (_, _) => Encoding.ASCII.GetBytes("PNG"));
+            Check("packager SNES: código CLV-U", sn is not null && sn.Code.StartsWith("CLV-U-", StringComparison.Ordinal),
+                sn?.Code ?? "null");
+            Check("packager SNES: archivos",
+                sn is not null && sn.Files.Any(f => f.Name == $"{sn.Code}.sfrom") &&
+                sn.Files.Any(f => f.Name == $"{sn.Code}.desktop") &&
+                sn.Files.Any(f => f.Name == $"{sn.Code}.png"));
+            var snDesktop = Encoding.UTF8.GetString(sn!.Files.First(f => f.Name.EndsWith(".desktop")).Bytes);
+            Check("packager SNES: desktop",
+                snDesktop.Contains($"Exec=/bin/clover-canoe-shvc-wr -rom /var/games/{sn.Code}/{sn.Code}.sfrom --volume 100 -rollback-snapshot-period 600") &&
+                snDesktop.Contains("SaveCount=3"));
+            Check("packager SNES: sfrom completo",
+                sn.Files.First(f => f.Name.EndsWith(".sfrom")).Bytes.Length == 0x8000 + 96);
+
+            var fdsPath = Path.Combine(tempDir, "Disk Game (J).fds");
+            var fdsRaw = new byte[16 + 32];
+            Encoding.ASCII.GetBytes("FDS\x1a").CopyTo(fdsRaw, 0);
+            for (var i = 16; i < fdsRaw.Length; i++) fdsRaw[i] = (byte)(i - 16);
+            File.WriteAllBytes(fdsPath, fdsRaw);
+            var fds = GamePackager.Build(
+                new SyncGameInput("nes/Disk Game (J).fds", "NES", "Disk Game", fdsPath, null),
+                new List<string>(), tempDir, (_, _) => [1]);
+            Check("packager FDS: código CLV-D", fds is not null && fds.Code.StartsWith("CLV-D-", StringComparison.Ordinal),
+                fds?.Code ?? "null");
+            Check("packager FDS: quita cabecera",
+                fds is not null && fds.Files.First(f => f.Name.EndsWith(".fds")).Bytes.SequenceEqual(fdsRaw[16..]));
+            var fdsDesktop = Encoding.UTF8.GetString(fds!.Files.First(f => f.Name.EndsWith(".desktop")).Bytes);
+            Check("packager FDS: desktop",
+                fdsDesktop.Contains($"Exec=/bin/clover-kachikachi-wr /var/games/{fds.Code}/{fds.Code}.fds --guest-overscan-dimensions 0,0,9,3 --initial-fadein-durations 10,2 --volume 75 --enable-armet --fds-auto-disk-side-switch-on-keypress"));
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
 
         // --- diff incremental ---
         var planA = new SyncPlan

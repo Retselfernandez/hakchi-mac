@@ -248,9 +248,10 @@ en el repositorio.
 src/HakchiMac.Usb/          libusb P/Invoke, enumeración, bulk
 src/HakchiMac.Fel/          FEL, U-Boot, BootImage.ForceClovershell
 src/HakchiMac.Clovershell/  CloverClient (exec/stdin/upload, flow control)
-src/HakchiMac.Sync/         Motor F2 compartido (CLISS):
+src/HakchiMac.Sync/         Motor F2 compartido:
   SyncCatalog.cs            selección + resolución de ROM/carátula
-  GamePackager.cs           .desktop + ROM + PNG (sips) + CRC32
+  GamePackager.cs           .desktop + ROM + PNG (sips) + CRC32 (NES/FDS/SNES)
+  SnesSfrom.cs              conversión Canoe SFROM (LoROM/HiRom, presets, chips)
   DesktopBuilder.cs         formato .desktop de juego/carpeta/volver
   OriginalsBundle.cs        vendor/originals.tar (.desktop originales + iconos)
   SyncPlanner.cs            páginas de menú y carpetas opcionales
@@ -259,6 +260,8 @@ src/HakchiMac.Sync/         Motor F2 compartido (CLISS):
   SyncEngine.cs             plan → mount nandc → df → tar upload → prune → umount
   SaveArchive.cs            backup/restore de clover/profiles/0
   PayloadManifest.cs        SHA-256 esperado de los payloads GPL
+  SaveArchive.cs            backup/restore clover/profiles/0
+  SyncEngine.cs             reintentos/backoff Clover, NAND errors, reboot -f
 src/hakchi-server/          HTTP + SSE, token de sesión, Flow install/sync/demo
 src/hakchi-cli/             usb · fel · clover · install · sync · restore · saves · payload
 ```
@@ -319,6 +322,10 @@ CI (`.github/workflows/ci.yml`): macOS + .NET 11 + Node 20 + libusb, build CLI
 y servidor, Clover.Tests, Sync.Tests y los tres smoke checks.
 
 ## Distribución
+
+`./scripts/notarize.sh` prepara firma Developer ID + hardened runtime +
+notarytool + staple; requiere credenciales Apple (`SIGN_IDENTITY`, `APPLE_ID`,
+`APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`) y no se ejecuta en CI.
 
 `./scripts/package-release.sh [version]` compila `HakchiMac.app`, verifica los
 payloads, crea `dist/hakchi-mac-<version>.zip` con `ditto` y genera su SHA-256.

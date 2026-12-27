@@ -84,8 +84,11 @@ puerto del hub o el cargador de 1 A para descartar cable/conector.
 
 Qué hace el sync por dentro:
 
-- Genera `<code>.desktop` + `<code>.nes` + `<code>.png` (carátula 512 px) en
-  `hakchi/games/<sftype>-<sfregion>/<code>/`.
+- Genera `<code>.desktop` + ROM + `<code>.png` (carátula 512 px) en
+  `hakchi/games/<sftype>-<sfregion>/<code>/`:
+  - NES `.nes` → Kachikachi, código `CLV-H-…`;
+  - FDS `.fds` → Kachikachi (quita cabecera FDS), código `CLV-D-…`;
+  - SNES `.sfc/.smc/.sfrom` → Canoe/SFROM, código `CLV-U-…` (validar en hardware).
 - Incluye los 30 `.desktop` originales para que la UI no los oculte.
 - **Incremental**: si repites el sync sin cambios, no vuelve a subir archivos
   (segunda pasada: 0 subidos / N sin cambios).
@@ -120,6 +123,16 @@ Con la consola en kernel de RAM (Clovershell):
 ```
 
 Los backups de saves no se borran al sincronizar juegos.
+
+## 6b. Backup2 de la consola
+
+Con Clovershell activo:
+
+```bash
+./hakchi clover backup2 --out ~/Documents/hakchi/dumps/backup2.img
+```
+
+Guarda la imagen de backup2 (Android bootimg) que mantiene el hmod de hakchi.
 
 ## 7. Restaurar el kernel original (volver a stock)
 

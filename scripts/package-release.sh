@@ -19,7 +19,7 @@ STAGE="$PARENT/hakchi-mac-$VERSION"
 mkdir -p "$STAGE"
 cp -R "$ROOT/ui/HakchiMac.app" "$STAGE/"
 cp "$ROOT/README.md" "$ROOT/README.es.md" "$ROOT/LICENSE" "$ROOT/NOTICE" "$STAGE/"
-for doc in USER_GUIDE.md RECOVERY.md COMPATIBILITY.md ROADMAP.md AUDIT.md DEVELOPMENT.md; do
+for doc in USER_GUIDE.md RECOVERY.md COMPATIBILITY.md CONSOLE_TESTS.md ROADMAP.md AUDIT.md DEVELOPMENT.md; do
   cp "$ROOT/docs/$doc" "$STAGE/"
 done
 

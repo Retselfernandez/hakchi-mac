@@ -120,6 +120,37 @@ expect_code "sync sin selección -> 400" 400 -X POST \
   -d '{"confirm":true,"folders":"none","ids":[]}' "$BASE/api/sync"
 grep -q 'selecciona al menos un juego' "$TMP/body" || fail "sync vacío sin mensaje"
 
+# --- flujo demo completo: backup -> instalación ---
+expect_code "start demo -> 200" 200 -X POST -H "X-Hakchi-Token: $TOKEN" "$BASE/api/start"
+STATE=""; TITLE=""
+for _ in $(seq 1 80); do
+  curl -s "$BASE/api/snapshot" > "$TMP/snap-start.json"
+  STATE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("state",""))' "$TMP/snap-start.json")"
+  TITLE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("title",""))' "$TMP/snap-start.json")"
+  [[ "$STATE" == "done" && "$TITLE" == *"Backup completado"* ]] && break
+  sleep 0.25
+done
+[[ "$STATE" == "done" && "$TITLE" == *"Backup completado"* ]] || fail "backup demo no terminó (estado=$STATE, título=$TITLE)"
+pass "backup demo completa (parcial, listo para instalar)"
+
+expect_code "install sin confirm -> 400" 400 -X POST \
+  -H "X-Hakchi-Token: $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"confirm":false}' "$BASE/api/install"
+
+expect_code "install demo -> 200" 200 -X POST \
+  -H "X-Hakchi-Token: $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"confirm":true}' "$BASE/api/install"
+STATE=""; TITLE=""
+for _ in $(seq 1 80); do
+  curl -s "$BASE/api/snapshot" > "$TMP/snap-install.json"
+  STATE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("state",""))' "$TMP/snap-install.json")"
+  TITLE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("title",""))' "$TMP/snap-install.json")"
+  [[ "$STATE" == "done" && "$TITLE" == *"Instalación completa"* ]] && break
+  sleep 0.25
+done
+[[ "$STATE" == "done" && "$TITLE" == *"Instalación completa"* ]] || fail "install demo no terminó (estado=$STATE, título=$TITLE)"
+pass "flujo demo de instalación completa (backup -> install -> done)"
+
 # --- flujo demo de sync ---
 expect_code "sync demo -> 200" 200 -X POST \
   -H "X-Hakchi-Token: $TOKEN" -H 'Content-Type: application/json' \
