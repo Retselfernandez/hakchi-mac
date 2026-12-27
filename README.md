@@ -18,7 +18,7 @@ its kernel and install hakchi — **no VM, no Windows, no kernel extensions**.
 [![.NET](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)](#-requirements)
 [![USB](https://img.shields.io/badge/USB%20FEL-1F3A%3AEFE8-F0565C)](#-how-it-works)
 [![Tests](https://img.shields.io/badge/tests-Clover%20fake%20suite-3FD68C)](#-tests)
-[![Status](https://img.shields.io/badge/status-PoC%20%C2%B7%20F1%20pending%20hardware-F2B44B)](#-status)
+[![Status](https://img.shields.io/badge/status-F1%20validated%20%C2%B7%20F2%20NES%20MVP-3FD68C)](#-status)
 [![Web](https://img.shields.io/badge/web-landing-3FD68C)](https://retselfernandez.github.io/hakchi-mac/)
 
 <img src="docs/assets/nes-front.png" alt="NES Classic" width="420" />
@@ -41,10 +41,12 @@ LibUsbDotNet). On Apple Silicon the usual workaround is a slow x86 Windows VM.
 - **Guided app** — a Swift/WKWebView shell with a local .NET server (SSE events):
   live device state, LED feedback, library with covers, confirmation modal.
 
-> ⚠️ **Work in progress.** F0 (USB/FEL/verify/backup) is validated on real
-> hardware. The install path (F1) is implemented but **not yet validated on a
-> console**. Game sync (F2) is not implemented. See [Status](#-status) and
-> [docs/AUDIT.md](docs/AUDIT.md).
+> ✅ **Validated on real hardware.** F0 (USB/FEL/verify/backup) and F1
+> (persistent hakchi install) worked on a NES Classic. F2 NES sync MVP is
+> validated via `scripts/sync-games.py`: 3 added games (**Circus Charlie**,
+> **M.C. Kids**, **Little Nemo - The Dream Master**) plus the 30 originals
+> show up in the menu. In-app sync, folders/saves and SNES cores are pending.
+> See [Status](#-status) and [docs/AUDIT.md](docs/AUDIT.md).
 
 ---
 
@@ -54,8 +56,8 @@ LibUsbDotNet). On Apple Silicon the usual workaround is a slow x86 Windows VM.
 |---|---|---|
 | **F0** | USB + FEL + board verification + kernel backup | ✅ Validated on hardware (`0x00166700`) |
 | **F0.5** | Live USB state (FEL / normal / none) + Verify button | ✅ Validated on hardware |
-| **F1** | Memboot, Clovershell, hmods transfer, `boot`, restore, grow, verify | 🟡 Implemented · pending hardware validation |
-| **F2** | Game sync (`.desktop`, covers, folders, saves, capacity) | ⏳ Pending |
+| **F1** | Memboot, Clovershell, hmods transfer, `boot`, restore, grow, verify | ✅ Persistent install validated on hardware · grow/restore/app install pending |
+| **F2** | Game sync (`.desktop`, covers, folders, saves, capacity) | 🟡 NES MVP validated (3 games + 30 originals via CLI) · folders/saves/SNES/app sync pending |
 | **F3** | QA/CI, signing & notarization, docs | 🟡 Partial |
 
 Full plan: [docs/ROADMAP.md](docs/ROADMAP.md) · Audit & remaining work:
@@ -74,6 +76,7 @@ Full plan: [docs/ROADMAP.md](docs/ROADMAP.md) · Audit & remaining work:
 | 🧩 | **Install chain** | FEL → memboot → Clovershell → basehmods + `hakchi.hmod` → `boot` |
 | 🛟 | **Safety gates** | Backup required, explicit confirmation / `--yes`, restore command |
 | 📚 | **Library** | Cover gallery, 120-per-page pagination, mapper/region validation, selection |
+| 🎮 | **NES game sync** | `.desktop` + ROM + PNG cover, CRC32 code, Clovershell upload (MVP CLI) |
 | 🖥️ | **Native app** | Swift WKWebView shell + local .NET server, SSE live updates |
 | 💡 | **Reactive LED** | The NES front LED goes green only after FEL is verified |
 | 🧪 | **Tests** | Fake USB transport validates Clovershell framing without hardware |
@@ -104,8 +107,9 @@ src/HakchiMac.Clovershell/  Clovershell client (exec, stdin, flow control)
 src/hakchi-server/          HTTP + SSE server, install flow, ROM library
 src/hakchi-cli/             CLI: usb · fel · clover · install
 ui/                         Swift shell, app.html, logo, NES render
+scripts/sync-games.py       F2 NES MVP: selected games + original .desktop files
 tests/Clover.Tests/         Fake transport tests
-vendor/                     GPL payloads (fes1, uboot, boot.img, hmods)
+vendor/                     GPL payloads (fes1, uboot, boot.img, boot-clover.img, hmods)
 docs/                       Landing page, roadmap, audit, development notes
 ```
 
@@ -165,6 +169,14 @@ Native app:
 | `hakchi clover flash-kernel <img> --yes` | Write kernel (`sntool` + `flashBoot2`) |
 | `hakchi clover grow [--yes]` | `sunxi-part grow` dry-run / apply |
 | `hakchi clover verify` | Post-install status (`uname`, `df`, version) |
+
+Game sync (F2 MVP, requires the RAM kernel / Clovershell active):
+
+```bash
+python3 scripts/sync-games.py --dry-run   # preview codes and covers
+python3 scripts/sync-games.py             # upload selected NES games + originals
+python3 scripts/sync-games.py --only-originals
+```
 
 `--yes` is required for every destructive action. Without it, commands stop
 before writing NAND.

@@ -1,5 +1,6 @@
 using System.Text;
 using HakchiMac.Clovershell;
+using HakchiMac.Fel;
 using HakchiMac.Usb;
 
 namespace CloverTest;
@@ -126,6 +127,18 @@ internal static class Program
         if (!condition) _failures++;
     }
 
+    private static string FindRepoFile(string relative)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, relative);
+            if (File.Exists(candidate)) return candidate;
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException(relative);
+    }
+
     private static int Main()
     {
         using var client = new CloverClient(new FakeTransport());
@@ -146,6 +159,22 @@ internal static class Program
 
         var simple = client.ExecuteSimple("ls /");
         Check("execute simple", simple == "ok", simple);
+
+        // boot.img: la cmdline debe pasar de hakchi-shell a hakchi-clovershell
+        var bootPath = FindRepoFile("vendor/hmod/boot/boot.img");
+        var boot = File.ReadAllBytes(bootPath);
+        BootImage.ForceClovershell(boot);
+        var cmdline = Encoding.ASCII.GetString(boot, BootImage.CmdlineOffset, BootImage.CmdlineSize).TrimEnd('\0');
+        Check("bootimg -> clovershell",
+            cmdline.Contains("hakchi-clovershell") && !cmdline.Contains("hakchi-shell"),
+            cmdline);
+
+        // Un boot.img que no es de hakchi no debe modificarse
+        var foreign = new byte[4096];
+        Encoding.ASCII.GetBytes("root=/dev/nandb console=tty0").CopyTo(foreign, BootImage.CmdlineOffset);
+        BootImage.ForceClovershell(foreign);
+        var foreignCmdline = Encoding.ASCII.GetString(foreign, BootImage.CmdlineOffset, BootImage.CmdlineSize).TrimEnd('\0');
+        Check("bootimg ajeno intacto", foreignCmdline == "root=/dev/nandb console=tty0", foreignCmdline);
 
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "todo OK" : $"{_failures} fallo(s)");

@@ -255,6 +255,7 @@ internal static class Program
         }
 
         var kernel = File.ReadAllBytes(boot);
+        BootImage.ForceClovershell(kernel);
         var padded = (kernel.Length + 0x1FFFF) / 0x20000 * 0x20000;
         if (padded != kernel.Length)
         {
@@ -501,7 +502,7 @@ internal static class Program
         var root = FindRepoRoot();
         var baseTar = Path.Combine(root, "vendor", "basehmods.tar");
         var hmod = Path.Combine(root, "vendor", "hakchi.hmod");
-        var bootImg = Path.Combine(root, "vendor", "hmod", "boot", "boot.img");
+        var bootImg = Path.Combine(root, "vendor", "hmod", "boot", "boot-clover.img");
         var fes = Path.Combine(root, "vendor", "fes1.bin");
         var uboot = Path.Combine(root, "vendor", "hmod", "boot", "uboot.bin");
 
@@ -529,6 +530,7 @@ internal static class Program
             }
 
             var kernel = File.ReadAllBytes(bootImg);
+            BootImage.ForceClovershell(kernel);
             var padded = (kernel.Length + 0x1FFFF) / 0x20000 * 0x20000;
             if (padded != kernel.Length)
             {
@@ -608,7 +610,10 @@ internal static class Program
         {
             var devices = UsbBus.Enumerate();
             if (devices.Any(d => d.Is(0x1F3A, 0xEFE8)))
+            {
+                Thread.Sleep(2000); // dejar que el dispositivo se estabilice
                 return true;
+            }
 
             Thread.Sleep(700);
         }

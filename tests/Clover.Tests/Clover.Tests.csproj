@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/HakchiMac.Clovershell/HakchiMac.Clovershell.csproj" />
+    <ProjectReference Include="../../src/HakchiMac.Fel/HakchiMac.Fel.csproj" />
   </ItemGroup>
 
 </Project>

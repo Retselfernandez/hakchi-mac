@@ -409,7 +409,7 @@ internal sealed class Flow
             var root = FindRepoRoot();
             var fes = Payload(root, "fes1.bin", Path.Combine("vendor", "fes1.bin"));
             var uboot = Payload(root, "uboot.bin", Path.Combine("vendor", "hmod", "boot", "uboot.bin"));
-            var boot = Payload(root, "boot.img", Path.Combine("vendor", "hmod", "boot", "boot.img"));
+            var boot = Payload(root, "boot.img", Path.Combine("vendor", "hmod", "boot", "boot-clover.img"));
 
             using (var fel = new Fel())
             {
@@ -420,6 +420,7 @@ internal sealed class Flow
                     throw new InvalidOperationException("no se pudo abrir FEL");
 
                 var kernel = await File.ReadAllBytesAsync(boot);
+                HakchiMac.Fel.BootImage.ForceClovershell(kernel);
                 var padded = (kernel.Length + 0x1FFFF) / 0x20000 * 0x20000;
                 if (padded != kernel.Length)
                 {

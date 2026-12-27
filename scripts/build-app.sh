@@ -41,9 +41,9 @@ echo "→ payloads"
 mkdir -p "$APP/Contents/Resources/server/payloads"
 cp "$ROOT/vendor/fes1.bin" "$APP/Contents/Resources/server/payloads/"
 cp "$ROOT/vendor/hmod/boot/uboot.bin" "$APP/Contents/Resources/server/payloads/"
-cp "$ROOT/vendor/hmod/boot/boot.img" "$APP/Contents/Resources/server/payloads/"
+cp "$ROOT/vendor/hmod/boot/boot-clover.img" "$APP/Contents/Resources/server/payloads/boot.img"
 cp "$ROOT/vendor/basehmods.tar" "$APP/Contents/Resources/server/payloads/"
-cp "$ROOT/vendor/hakchi.hmod" "$APP/Contents/Resources/server/payloads/"
+cp "$ROOT/vendor/hakchi.hmod" "$APP/Contents/Resources/server/payloads/hakchi.hmod"
 
 echo "→ firma ad-hoc"
 codesign --force --deep --sign - "$APP" 2>/dev/null || true
