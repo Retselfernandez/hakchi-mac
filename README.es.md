@@ -179,6 +179,7 @@ App nativa:
 | `hakchi clover verify` | Estado tras instalar (`uname`, `df`, versión) |
 | `hakchi sync [--dry-run] [--folders auto|none] [--reboot]` | F2: sincroniza los NES seleccionados + originales por Clovershell |
 | `hakchi restore [--list] [--yes]` | Restaura el kernel stock desde el último backup (o `--dump archivo`) |
+| `hakchi saves backup [--out archivo.tar]` / `restore archivo.tar --yes` | Backup / restauración del perfil (saves + save-states) |
 
 Sync de juegos (F2, validado en hardware; requiere kernel de RAM / Clovershell):
 
@@ -242,6 +243,7 @@ dotnet run --project tests/Clover.Tests -c Release
 El transporte USB falso emula `PING`, `EXEC_NEW_RESP`, `STDOUT`, `STDERR`,
 `RESULT` y `FLOW_STAT`, validando framing, hilos, sesiones y códigos de salida.
 
+La CI ejecuta build + ambas suites de tests en macOS (`.github/workflows/ci.yml`).
 Tests del motor de sync (códigos, `.desktop`, carpetas, diff incremental,
 manifiesto y capacidad):
 

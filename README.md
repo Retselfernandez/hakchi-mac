@@ -176,6 +176,7 @@ Native app:
 | `hakchi clover verify` | Post-install status (`uname`, `df`, version) |
 | `hakchi sync [--dry-run] [--folders auto|none] [--reboot]` | F2: sync selected NES games + originals over Clovershell |
 | `hakchi restore [--list] [--yes]` | Restore the stock kernel from the latest backup (or `--dump file`) |
+| `hakchi saves backup [--out file.tar]` / `restore file.tar --yes` | Backup / restore console profile (saves + save-states) |
 
 Game sync (F2, validated on hardware; requires the RAM kernel / Clovershell):
 
@@ -238,8 +239,8 @@ dotnet run --project tests/Clover.Tests -c Release
 The fake USB transport emulates `PING`, `EXEC_NEW_RESP`, `STDOUT`, `STDERR`,
 `RESULT` and `FLOW_STAT`, validating framing, threads, sessions and exit codes.
 
-Sync engine tests (codes, `.desktop`, folders, incremental diff, manifest,
-capacity):
+CI runs build + both test suites on macOS (`.github/workflows/ci.yml`). Sync
+engine tests (codes, `.desktop`, folders, incremental diff, manifest, capacity):
 
 ```bash
 export DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec

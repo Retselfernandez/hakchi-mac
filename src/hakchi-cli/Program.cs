@@ -45,6 +45,8 @@ internal static class Program
                 ("install", _) => HakchiInstall(args.Skip(1).ToArray()),
                 ("sync", _) => SyncCommand(args.Skip(1).ToArray()),
                 ("restore", _) => RestoreCommand(args.Skip(1).ToArray()),
+                ("saves", "backup") => SavesBackup(args.Skip(2).ToArray()),
+                ("saves", "restore") => SavesRestore(args.Skip(2).ToArray()),
                 _ => Help()
             };
         }
@@ -77,6 +79,8 @@ internal static class Program
         Console.WriteLine("  hakchi sync [--dry-run] [--folders auto] [--max-per-folder N] [--only-originals]");
         Console.WriteLine("              [--region R] [--no-prune] [--reboot]  (requiere Clovershell)");
         Console.WriteLine("  hakchi restore [--yes] [--dump <archivo>] [--list]  (restaura kernel stock)");
+        Console.WriteLine("  hakchi saves backup [--out archivo.tar]      (saves + save-states)");
+        Console.WriteLine("  hakchi saves restore <archivo.tar> --yes");
         Console.WriteLine();
         Console.WriteLine($"{Dim}clover requiere la consola arrancada con memboot.{Reset}");
         Console.WriteLine();
@@ -956,6 +960,79 @@ internal static class Program
     }
 
     private static string RandomTag() => "";
+
+    // ---- saves ---------------------------------------------------------
+
+    private static int SavesBackup(string[] args)
+    {
+        var output = Option(args, "--out") ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "hakchi", $"saves-{DateTime.Now:yyyyMMdd-HHmmss}.tar");
+
+        try
+        {
+            using var client = new CloverClient();
+            client.Connect();
+            Console.WriteLine($"{Bold}Backup de saves{Reset}  (perfil de la consola)");
+            var summary = SaveArchive.Backup(client, output);
+            Console.WriteLine($"{Green}OK{Reset} {summary.Path} · {summary.Bytes / 1024.0:0.0} KB");
+            Console.WriteLine($"{Dim}  Incluye saves y save-states de todos los juegos.{Reset}");
+            return 0;
+        }
+        catch (CloverException ex)
+        {
+            Error(ex.Message);
+            return 2;
+        }
+        catch (Exception ex)
+        {
+            Error(ex.Message);
+            return 1;
+        }
+    }
+
+    private static int SavesRestore(string[] args)
+    {
+        var input = args.FirstOrDefault(a => !a.StartsWith("--"));
+        var confirmed = args.Contains("--yes");
+        if (input is null)
+        {
+            Error("uso: hakchi saves restore <archivo.tar> --yes");
+            return 1;
+        }
+        if (!File.Exists(input))
+        {
+            Error($"no existe {input}");
+            return 1;
+        }
+        if (!confirmed)
+        {
+            Console.WriteLine($"{Yellow}Restaurar saves sobrescribe los saves actuales de la consola.{Reset}");
+            Console.WriteLine($"{Dim}  Repite con --yes para aplicar.{Reset}");
+            return 1;
+        }
+
+        try
+        {
+            using var client = new CloverClient();
+            client.Connect();
+            Console.WriteLine($"{Bold}Restaurar saves{Reset}  {Path.GetFileName(input)}");
+            var summary = SaveArchive.Restore(client, input);
+            Console.WriteLine($"{Green}OK{Reset} saves restaurados desde {summary.Path}");
+            Console.WriteLine($"{Dim}  Reinicia la consola para ver los saves.{Reset}");
+            return 0;
+        }
+        catch (CloverException ex)
+        {
+            Error(ex.Message);
+            return 2;
+        }
+        catch (Exception ex)
+        {
+            Error(ex.Message);
+            return 1;
+        }
+    }
 
     // ---- helpers -------------------------------------------------------
 

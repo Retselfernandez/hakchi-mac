@@ -123,7 +123,9 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
       navegador; falta ejecutar el sync real desde la UI con la consola en FEL.
 - [ ] Soporte SNES/cores (Canoe/SFROM o RetroArch): pendiente; hoy los juegos
       SNES se omiten con aviso.
-- [ ] Save-states (exportar/importar) y backup de saves.
+- [x] Backup/restauración de saves y save-states: `hakchi saves backup
+      [--out archivo.tar]` y `hakchi saves restore archivo.tar --yes`
+      (tar de `clover/profiles/0` en nandc; restore exige `--yes`).
 
 ## F3 · Producto (pendiente)
 
@@ -134,7 +136,9 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
 - [ ] Firma Developer ID + notarización; icono final.
 - [x] Tests: transporte falso para framing FEL y Clovershell (`tests/Clover.Tests`)
       y motor de sync (`tests/Sync.Tests`).
-- [ ] CI (GitHub Actions) y documentación de recuperación (brick → reflash).
+- [x] CI (`.github/workflows/ci.yml`: macOS + .NET 11 + libusb, build,
+      Clover.Tests y Sync.Tests).
+- [ ] Documentación de recuperación (brick → reflash).
 
 ## Reglas de seguridad
 

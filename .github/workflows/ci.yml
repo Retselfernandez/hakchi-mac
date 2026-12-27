@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Install libusb
+        run: |
+          brew list libusb >/dev/null 2>&1 || brew install libusb
+
+      - name: Build CLI + Sync
+        run: ./build.sh
+
+      - name: Clover tests
+        run: dotnet run --project tests/Clover.Tests -c Release
+
+      - name: Sync tests
+        run: dotnet run --project tests/Sync.Tests -c Release
