@@ -33,7 +33,13 @@ internal sealed partial class LibraryService
     };
 
     private readonly ConcurrentDictionary<string, string> _coverPaths = new();
+    private readonly object _selectionGate = new();
     private HashSet<string> _selected;
+
+    public IReadOnlyList<string> SelectedIds
+    {
+        get { lock (_selectionGate) return _selected.ToArray(); }
+    }
 
     public LibraryService()
     {
@@ -59,9 +65,14 @@ internal sealed partial class LibraryService
             .ToList();
 
         var ids = games.Select(g => g.Id).ToHashSet();
-        _selected.IntersectWith(ids);
+        HashSet<string> selectedSnapshot;
+        lock (_selectionGate)
+        {
+            _selected.IntersectWith(ids);
+            selectedSnapshot = new HashSet<string>(_selected);
+        }
 
-        var used = games.Where(g => _selected.Contains(g.Id)).Sum(g => g.Size);
+        var used = games.Where(g => selectedSnapshot.Contains(g.Id)).Sum(g => g.Size);
 
         return new
         {
@@ -73,7 +84,7 @@ internal sealed partial class LibraryService
                 covers = Path.Combine(_root, "covers")
             },
             games,
-            selected = _selected.ToArray(),
+            selected = selectedSnapshot.ToArray(),
             capacityBytes = CapacityBytes,
             reservedBytes = ReservedBytes,
             usedBytes = used
@@ -82,16 +93,19 @@ internal sealed partial class LibraryService
 
     public void SaveSelection(IEnumerable<string> ids)
     {
-        _selected = ids.ToHashSet();
+        lock (_selectionGate)
+        {
+            _selected = ids.ToHashSet();
 
-        try
-        {
-            File.WriteAllText(_selectionFile,
-                JsonSerializer.Serialize(new { ids = _selected.ToArray() }));
-        }
-        catch
-        {
-            // La selección es best-effort: no rompemos la UI por un fallo de disco.
+            try
+            {
+                File.WriteAllText(_selectionFile,
+                    JsonSerializer.Serialize(new { ids = _selected.ToArray() }));
+            }
+            catch
+            {
+                // La selección es best-effort: no rompemos la UI por un fallo de disco.
+            }
         }
     }
 

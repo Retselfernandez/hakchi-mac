@@ -12,9 +12,11 @@
     <ProjectReference Include="../HakchiMac.Fel/HakchiMac.Fel.csproj" />
     <ProjectReference Include="../HakchiMac.Clovershell/HakchiMac.Clovershell.csproj" />
     <ProjectReference Include="../HakchiMac.Usb/HakchiMac.Usb.csproj" />
+    <ProjectReference Include="../HakchiMac.Sync/HakchiMac.Sync.csproj" />
     <Content Include="../../ui/app.html" Link="ui/app.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../ui/logo.png" Link="ui/logo.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../ui/nes-front.png" Link="ui/nes-front.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../vendor/originals.tar" Link="payloads/originals.tar" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

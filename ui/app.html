@@ -498,7 +498,8 @@
           <div class="actions">
             <button class="btn ghost" id="libAll">Seleccionar todo</button>
             <button class="btn ghost" id="libClear">Quitar todo</button>
-            <button class="btn primary" id="libSave">Guardar selección</button>
+            <button class="btn ghost" id="libSave">Guardar selección</button>
+            <button class="btn primary" id="libSync">Sincronizar consola</button>
           </div>
         </div>
       </section>
@@ -513,6 +514,18 @@
     <div class="actions">
       <button class="btn ghost" id="modalCancel">Cancelar</button>
       <button class="btn primary" id="modalConfirm">Instalar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modalSync" hidden>
+  <div class="modalcard">
+    <h3>Sincronizar con la consola</h3>
+    <p>Se copiarán <b id="modalSyncCount">0</b> juegos seleccionados más los <b>30 originales</b>. No se toca el kernel. Si la consola está encendida con hakchi, apágala y entra en <b>modo FEL</b> (Reset pulsado + encender): la app arranca Clovershell, sincroniza y reinicia sola.</p>
+    <label class="check"><input type="checkbox" id="modalFolders"> Crear carpetas si hay más de 30 juegos</label>
+    <div class="actions" style="margin-top:16px">
+      <button class="btn ghost" id="modalSyncCancel">Cancelar</button>
+      <button class="btn primary" id="modalSyncConfirm">Sincronizar</button>
     </div>
   </div>
 </div>
@@ -539,8 +552,21 @@
   let usbStatus = 'none';
   let verified = false;
   let activeStep = 1;
+  let flowMode = 'install';
 
-  const stepTitles = ['Conectar USB', 'Detectar FEL', 'Backup kernel', 'Instalar mod'];
+  const installStepTitles = ['Conectar USB', 'Detectar FEL', 'Backup kernel', 'Instalar mod'];
+  const syncStepTitles = ['Conectar USB', 'Detectar FEL', 'Kernel de RAM', 'Sincronizar juegos'];
+  let stepTitles = installStepTitles;
+
+  function applyFlowMode(mode) {
+    if (!mode || mode === flowMode) return;
+    flowMode = mode;
+    stepTitles = mode === 'sync' ? syncStepTitles : installStepTitles;
+    steps.forEach((el, i) => {
+      const lab = el.querySelector('.lab');
+      if (lab) lab.textContent = stepTitles[i];
+    });
+  }
 
   function esc(s) {
     return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -574,6 +600,17 @@
         $('#detailTitle').textContent = 'Consola en modo FEL';
         $('#detailDesc').textContent = 'Verifica el board para continuar. No se ha escrito nada.';
       }
+    } else if (status === 'clover') {
+      hasDevice = true;
+      verified = false;
+      pill.classList.add('connected');
+      body.classList.add('device-on');
+      statusText.textContent = 'Consola en modo RAM';
+      $('#hint').innerHTML = 'Clovershell activo. Ya puedes sincronizar juegos desde la <b>Biblioteca</b>.';
+      $('#btnVerify').hidden = true;
+      $('#btnStart').hidden = true;
+      $('#detailTitle').textContent = 'Consola en kernel de RAM';
+      $('#detailDesc').textContent = 'Lista para sincronizar juegos (Clovershell).';
     } else if (status === 'normal') {
       hasDevice = false;
       verified = false;
@@ -585,7 +622,7 @@
       $('#btnStart').hidden = false;
       $('#btnStart').textContent = 'Buscar consola';
       $('#detailTitle').textContent = 'Consola en modo normal';
-      $('#detailDesc').textContent = 'Apágala y enciende con Reset para entrar en modo FEL.';
+      $('#detailDesc').textContent = 'Apágala y enciende con Reset para entrar en modo FEL e instalar o sincronizar.';
     } else {
       hasDevice = false;
       verified = false;
@@ -608,13 +645,14 @@
     const running = state === 'running';
     const done = state === 'done';
 
+    const sync = flowMode === 'sync';
     $('#headTitle').textContent = done
-      ? (partialDone ? 'Copia de seguridad lista' : 'Todo listo')
-      : running ? 'Instalando hakchi' : 'Conectar consola';
+      ? (sync ? 'Juegos sincronizados' : partialDone ? 'Copia de seguridad lista' : 'Todo listo')
+      : running ? (sync ? 'Sincronizando juegos' : 'Instalando hakchi') : 'Conectar consola';
     $('#headSub').textContent = done
-      ? 'Paso 4 de 4 · completado'
+      ? (sync ? 'Biblioteca → consola · completado' : 'Paso 4 de 4 · completado')
       : `Paso ${activeStep} de 4 · ${stepTitles[activeStep - 1]}`;
-    $('#eta').textContent = done ? 'completado' : '≈ 2 min';
+    $('#eta').textContent = done ? 'completado' : (sync ? '≈ 30 s' : '≈ 2 min');
 
     $('#btnStart').hidden = state !== 'waiting';
     $('#btnCancel').hidden = !running;
@@ -624,25 +662,35 @@
     $('#btnLog').hidden = !done;
 
     $('#warnText').textContent = done
-      ? 'Copia de seguridad guardada en dumps/.'
+      ? (sync ? 'Juegos copiados a la partición de datos.' : 'Copia de seguridad guardada en dumps/.')
       : running
-        ? 'Si se interrumpe, el kernel original se puede restaurar.'
+        ? (sync ? 'Sincroniza por Clovershell; el kernel no se modifica.' : 'Si se interrumpe, el kernel original se puede restaurar.')
         : 'No hace falta ningún driver: macOS lo detecta directamente.';
 
     if (done) {
-      statusText.textContent = partialDone ? 'Backup completado' : 'Instalación completa';
-      $('#hint').innerHTML = partialDone
-        ? 'Kernel original guardado. Ya puedes instalar hakchi.'
-        : 'Ya puedes desconectar y enchufar la consola al televisor.';
-      $('#note').textContent = partialDone
-        ? 'La instalación escribe uboot y boot2: no desconectes.'
-        : 'Consola lista para jugar.';
+      if (sync) {
+        statusText.textContent = 'Sincronización completa';
+        $('#hint').innerHTML = 'La consola se ha reiniciado; los juegos ya están en el menú.';
+        $('#note').textContent = 'Vuelve a la Biblioteca para añadir o quitar juegos.';
+      } else {
+        statusText.textContent = partialDone ? 'Backup completado' : 'Instalación completa';
+        $('#hint').innerHTML = partialDone
+          ? 'Kernel original guardado. Ya puedes instalar hakchi.'
+          : 'Ya puedes desconectar y enchufar la consola al televisor.';
+        $('#note').textContent = partialDone
+          ? 'La instalación escribe uboot y boot2: no desconectes.'
+          : 'Consola lista para jugar.';
+      }
     } else if (running) {
       statusText.textContent = hasDevice ? 'Consola conectada' : 'Esperando consola';
-      $('#hint').innerHTML = hasDevice
-        ? 'No desconectes el cable ni apagues la consola hasta que terminemos.'
-        : 'Conecta el micro-USB al Mac, mantén pulsado <kbd>Reset</kbd> y enciende la consola.';
-      $('#note').textContent = 'El proceso es reversible: guardamos el kernel original antes de tocar nada.';
+      $('#hint').innerHTML = sync
+        ? 'Si la consola está en FEL, pulsa <kbd>Reset</kbd> y enciende; si ya está en kernel de RAM, no toques nada.'
+        : hasDevice
+          ? 'No desconectes el cable ni apagues la consola hasta que terminemos.'
+          : 'Conecta el micro-USB al Mac, mantén pulsado <kbd>Reset</kbd> y enciende la consola.';
+      $('#note').textContent = sync
+        ? 'Se escriben los juegos en la partición de datos; no se toca el kernel.'
+        : 'El proceso es reversible: guardamos el kernel original antes de tocar nada.';
     } else {
       statusText.textContent = 'Esperando consola';
       $('#hint').innerHTML = 'Conecta el micro-USB al Mac, mantén pulsado <kbd>Reset</kbd> y enciende la consola.';
@@ -706,6 +754,7 @@
     switch (ev.type) {
       case 'snapshot':
         mode.textContent = ev.demo ? 'demo' : 'live';
+        applyFlowMode(ev.flowMode);
         usbStatus = (ev.usb && ev.usb.status) || 'none';
         verified = !!(ev.usb && ev.usb.verified);
         hasDevice = !!ev.device;
@@ -724,6 +773,7 @@
         break;
 
       case 'state':
+        if (ev.flowMode) applyFlowMode(ev.flowMode);
         if (ev.state === 'waiting') {
           hasDevice = false;
           verified = false;
@@ -731,14 +781,17 @@
           body.classList.remove('device-on');
         }
         setScreen(ev.state);
+        if (ev.title) $('#detailTitle').textContent = ev.title;
         if (ev.desc) $('#detailDesc').textContent = ev.desc;
         break;
 
       case 'step':
+        if (ev.flowMode) applyFlowMode(ev.flowMode);
         setStep(ev.index, ev.status);
         break;
 
       case 'progress':
+        if (ev.flowMode) applyFlowMode(ev.flowMode);
         setScreen('running');
         setProgress(ev.percent, ev.title, ev.desc, ev.chips);
         break;
@@ -762,6 +815,7 @@
         break;
 
       case 'done':
+        if (ev.flowMode) applyFlowMode(ev.flowMode);
         partialDone = !!ev.partial;
         setScreen('done');
         break;
@@ -1044,7 +1098,7 @@
   }
 
   function saveSelection() {
-    fetch('/api/library/select', {
+    return fetch('/api/library/select', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids: [...lib.selected] })
@@ -1088,6 +1142,31 @@
     clearTimeout(saveTimer);
     saveSelection();
     toast('Selección guardada · ' + lib.selected.size + ' juegos');
+  });
+
+  $('#libSync').addEventListener('click', () => {
+    if (!lib.selected.size) {
+      toast('Selecciona al menos un juego para sincronizar');
+      return;
+    }
+    $('#modalSyncCount').textContent = lib.selected.size;
+    $('#modalSync').hidden = false;
+  });
+  $('#modalSyncCancel').addEventListener('click', () => { $('#modalSync').hidden = true; });
+  $('#modalSyncConfirm').addEventListener('click', async () => {
+    $('#modalSync').hidden = true;
+    clearTimeout(saveTimer);
+    const ids = [...lib.selected];
+    await saveSelection();
+    showView('install');
+    applyFlowMode('sync');
+    setScreen('waiting');
+    await post('/api/sync', {
+      confirm: true,
+      folders: $('#modalFolders').checked ? 'auto' : 'none',
+      maxPerFolder: 30,
+      ids
+    });
   });
   $('#libSearch').addEventListener('input', e => {
     lib.q = e.target.value;

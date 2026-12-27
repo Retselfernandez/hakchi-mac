@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>HakchiMac.Sync</AssemblyName>
+    <RootNamespace>HakchiMac.Sync</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../HakchiMac.Clovershell/HakchiMac.Clovershell.csproj" />
+  </ItemGroup>
+
+</Project>

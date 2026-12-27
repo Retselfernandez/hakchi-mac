@@ -3,8 +3,11 @@
 Objetivo: port nativo a macOS de hakchi2 CE, con UI propia y flujo guiado.
 
 Estado 2026-12-27: F0/F0.5 validados en hardware real; F1 validado con una
-instalación persistente de hakchi en una NES Classic; F2 validado en su MVP NES
-(3 juegos añadidos + 30 originales visibles) mediante `scripts/sync-games.py`.
+instalación persistente de hakchi en una NES Classic; F2 NES validado en
+hardware con **39 juegos** (30 originales + 9 añadidos) en lista única, sync
+incremental (segunda pasada 0 archivos subidos), limpieza, control de capacidad
+y reinicio automático (`reboot -f`). Carpetas opcionales implementadas;
+SNES/cores y validación de la instalación desde la app pendientes.
 
 Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · `[ ]` pendiente.
 
@@ -14,7 +17,7 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
 - [x] Verificación de board `0x00166700` en hardware real.
 - [x] Backup del kernel original (4 MB, Android bootimg, SHA-256 registrado).
 - [x] CLI `hakchi usb|fel` y app nativa (WKWebView + SSE).
-- [x] Biblioteca con 605 juegos, carátulas, paginación y selección.
+- [x] Biblioteca con 607 juegos, carátulas, paginación y selección.
 - [x] Icono, crédito, LED reactivo al estado FEL.
 - [x] **F0.5 · Vigilante USB en vivo** y botón "Verificar consola"
       (detecta FEL/normal/sin consola sin pulsar nada; verificación sin escritura).
@@ -32,6 +35,29 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
 - [x] Validado en la NES Classic del usuario con **Circus Charlie**, **M.C. Kids**
       y **Little Nemo - The Dream Master**: los 3 nuevos + los 30 originales
       aparecen en el menú tras reiniciar.
+- [x] **F2 · Motor C# compartido** (`src/HakchiMac.Sync`): empaquetado NES,
+      `vendor/originals.tar` (490 `.desktop` + iconos de carpeta), planificador
+      de menú/carpetas, manifiesto incremental con token remoto, diff/limpieza,
+      comprobación de capacidad (`df -k`) y tests (`tests/Sync.Tests`).
+- [x] **CLI `hakchi sync`** con `--dry-run`, `--folders none|auto`,
+      `--max-per-folder`, `--only-originals`, `--region`, `--no-prune`,
+      `--reboot`. `scripts/sync-games.py` queda como wrapper de compatibilidad.
+- [x] **Validación en hardware de segunda tanda**: 9 juegos añadidos
+      (Circus Charlie, M.C. Kids, Little Nemo, los 4 Ninja Turtles, R.C. Pro-Am
+      y Baseball Stars) + 30 originales visibles en una sola lista (39 juegos).
+      Primera pasada: 57 archivos / 5,34 MB por tar sobre Clovershell; segunda
+      pasada incremental: 0 subidos / 57 sin cambios; `reboot -f` devuelve la
+      consola a hakchi instalado (`04e8:6863 classic`).
+- [x] **Región sin variables de entorno**: si `hakchi eval` no devuelve
+      `$sftype-$sfregion`, se lee `/newroot/etc/clover/{boardtype,REGION}`
+      (`dp-nes` + `EUR_USA` → `nes-usa`).
+- [x] **App**: endpoint `/api/sync`, modal y botón "Sincronizar consola",
+      estados de flujo (`flowMode`), detección de Clovershell high-speed
+      (`1f3a:efe8` → `clover`) y de hakchi instalado (`04e8:6863` → `normal`).
+      UI del modal y biblioteca probada en navegador (sin errores de consola).
+- [~] **`hakchi restore`**: restaura el kernel stock desde el último backup
+      (`--list`, `--dump`, exige `--yes`). Implementado; no ensayado en la
+      consola instalada para no revertir hakchi sin pedirlo.
 
 ## F1 · Instalación (validado en hardware; pendientes menores)
 
@@ -59,8 +85,8 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
       incluidos en el bundle. La instalación real se validó por CLI, no aún
       desde la app.
 - [~] Verificación post-install: `hakchi clover verify` (uname, df, versión).
-- [ ] Restauración del kernel original desde el dump (comando existente, no
-      ensayado sobre la consola ya instalada).
+- [~] Restauración del kernel original desde el dump (`hakchi restore [--yes]`):
+      implementado con `--list`/`--dump`; no ejecutado sobre la consola instalada.
 - [ ] Manejo de reconexión/reintentos y errores de NAND.
 - [x] Prueba completa en consola real (NES Classic del usuario): instalación
       persistente, reinicio y biblioteca completa visible.
@@ -77,19 +103,38 @@ Leyenda: `[x]` hecho y probado · `[~]` implementado, sin probar en hardware · 
 - [x] Incluir los 30 `.desktop` originales (`/var/squashfs/...`) en la misma
       carpeta, porque el bind mount de `/var/games` oculta el squashfs original.
 - [x] Código de juego derivado del CRC32 (`CLV-H-XXXXX`, patrón de hakchi2 CE).
-- [ ] Carpetas (límite ~30/pantalla) y estructura configurable.
-- [ ] Saves y save-states; control de capacidad (384 MB − reserva).
-- [ ] Sync incremental y verificación de integridad (hoy re-sube los archivos).
-- [ ] Integración en la app (botón Sync, progreso, selección → consola) y
-      soporte SNES/cores.
+- [x] Subida eficiente por tandas: tar Ustar por stdin (hasta 3 MB / 40 archivos)
+      con fallback automático a `cat > archivo` por archivo.
+- [x] Sync incremental y limpieza: manifiesto local + marca remota
+      `.hakchi-mac.sync`; se saltan archivos sin cambios, se borran juegos
+      quitados (por manifiesto y por inspección de la carpeta remota) y se
+      escribe el manifiesto solo tras `sync` + `umount`.
+- [x] Control de capacidad: `df -k` sobre `/tmp/nandc` con reserva de 2 MB;
+      aborta antes de subir si no cabe.
+- [x] Saves preservados: el sync solo toca `hakchi/games/<region>`; los perfiles
+      (`/var/lib/clover/profiles/0/<code>`, en nandc `clover/profiles/0`) no se
+      modifican al quitar/volver a añadir juegos.
+- [~] Carpetas opcionales (`--folders auto --max-per-folder 30`): páginas
+      `001/`, `002/` con `Exec=/bin/chmenu 00N /var/games`, `TestID=777`,
+      iconos `folder.png`/`folder_back.png` y `CLV-S-0000N`; plan y tests
+      validados, **no probadas en pantalla** (el usuario eligió `--folders none`).
+- [~] Integración en la app (botón Sync, modal, progreso, selección → consola,
+      flujo FEL → memboot → sync → `reboot -f`): implementada y UI probada en
+      navegador; falta ejecutar el sync real desde la UI con la consola en FEL.
+- [ ] Soporte SNES/cores (Canoe/SFROM o RetroArch): pendiente; hoy los juegos
+      SNES se omiten con aviso.
+- [ ] Save-states (exportar/importar) y backup de saves.
 
 ## F3 · Producto (pendiente)
 
-- [ ] Flujo real completo en la UI: detectar → verificar → backup → instalar → sync.
+- [~] Flujo real completo en la UI: detectar → verificar → backup → instalar → sync.
+      Implementado; backup/instalación real hechos por CLI y sync por CLI;
+      falta prueba end-to-end desde la UI.
 - [ ] Estados de error visibles (sin cable, board inesperado, desconexión).
 - [ ] Firma Developer ID + notarización; icono final.
-- [ ] Tests: transporte falso para framing FEL y Clovershell.
-- [ ] Documentación de usuario y de recuperación (brick → reflash).
+- [x] Tests: transporte falso para framing FEL y Clovershell (`tests/Clover.Tests`)
+      y motor de sync (`tests/Sync.Tests`).
+- [ ] CI (GitHub Actions) y documentación de recuperación (brick → reflash).
 
 ## Reglas de seguridad
 

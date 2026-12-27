@@ -3,6 +3,7 @@ using System.Text;
 using HakchiMac.Fel;
 using HakchiMac.Usb;
 using HakchiMac.Clovershell;
+using HakchiMac.Sync;
 
 namespace HakchiCli;
 
@@ -42,6 +43,8 @@ internal static class Program
                 ("clover", "grow") => CloverGrow(args.Skip(2).ToArray()),
                 ("clover", "verify") => CloverVerify(),
                 ("install", _) => HakchiInstall(args.Skip(1).ToArray()),
+                ("sync", _) => SyncCommand(args.Skip(1).ToArray()),
+                ("restore", _) => RestoreCommand(args.Skip(1).ToArray()),
                 _ => Help()
             };
         }
@@ -71,6 +74,9 @@ internal static class Program
         Console.WriteLine("  hakchi clover grow [--yes]                  (expande partición; reinicia)");
         Console.WriteLine("  hakchi clover verify                        (estado tras instalar)");
         Console.WriteLine("  hakchi install [--yes]                      (FEL -> memboot -> hmods -> boot)");
+        Console.WriteLine("  hakchi sync [--dry-run] [--folders auto] [--max-per-folder N] [--only-originals]");
+        Console.WriteLine("              [--region R] [--no-prune] [--reboot]  (requiere Clovershell)");
+        Console.WriteLine("  hakchi restore [--yes] [--dump <archivo>] [--list]  (restaura kernel stock)");
         Console.WriteLine();
         Console.WriteLine($"{Dim}clover requiere la consola arrancada con memboot.{Reset}");
         Console.WriteLine();
@@ -757,6 +763,199 @@ internal static class Program
             return 2;
         }
     }
+
+
+    // ---- sync (F2) -----------------------------------------------------
+
+    private static int SyncCommand(string[] args)
+    {
+        if (args.Contains("--help") || args.Contains("-h"))
+        {
+            Console.WriteLine("uso: hakchi sync [--dry-run] [--only-originals] [--folders none|auto]");
+            Console.WriteLine("                  [--max-per-folder 30] [--region nes-usa] [--no-prune]");
+            Console.WriteLine("                  [--reboot] [--library-dir P] [--selection P]");
+            Console.WriteLine("                  [--manifest P] [--originals P]");
+            return 0;
+        }
+
+        var foldersArg = (Option(args, "--folders") ?? "none").ToLowerInvariant();
+        if (foldersArg is not ("auto" or "none"))
+        {
+            Error("--folders debe ser auto o none");
+            return 1;
+        }
+
+        var maxPerFolder = 30;
+        var maxArg = Option(args, "--max-per-folder");
+        if (maxArg is not null && (!int.TryParse(maxArg, out maxPerFolder) || maxPerFolder < 4))
+        {
+            Error("--max-per-folder debe ser un entero >= 4");
+            return 1;
+        }
+
+        var repoRoot = FindRepoRoot();
+        var options = new SyncOptions
+        {
+            LibraryRoot = Option(args, "--library-dir") ?? SyncCatalog.DefaultLibraryRoot,
+            SelectionPath = Option(args, "--selection") ?? SyncCatalog.DefaultSelectionPath,
+            ManifestPath = Option(args, "--manifest") ?? SyncManifest.DefaultPath,
+            OriginalsTarPath = Option(args, "--originals") ?? Path.Combine(repoRoot, "vendor", "originals.tar"),
+            OnlyOriginals = args.Contains("--only-originals"),
+            Folders = foldersArg == "auto" ? SyncFolderMode.Auto : SyncFolderMode.None,
+            MaxPerFolder = maxPerFolder,
+            DryRun = args.Contains("--dry-run"),
+            Prune = !args.Contains("--no-prune"),
+            Reboot = args.Contains("--reboot"),
+            RegionOverride = Option(args, "--region")
+        };
+
+        if (!File.Exists(options.OriginalsTarPath))
+        {
+            Error($"no existe {options.OriginalsTarPath}");
+            return 1;
+        }
+
+        var lastStage = "";
+        Action<SyncProgress> progress = p =>
+        {
+            if (p.Stage == "upload" || p.Stage != lastStage || p.Percent >= 99)
+            {
+                Console.WriteLine($"{Dim}[{p.Percent:0}%] {p.Title}: {p.Detail}{Reset}");
+                lastStage = p.Stage;
+            }
+        };
+
+        try
+        {
+            SyncSummary summary;
+            if (options.DryRun)
+            {
+                summary = SyncEngine.Run(null, options, progress);
+            }
+            else
+            {
+                using var client = new CloverClient();
+                client.Connect();
+                summary = SyncEngine.Run(client, options, progress);
+            }
+
+            PrintSyncSummary(summary);
+            if (!options.DryRun)
+            {
+                if (options.Reboot)
+                    Console.WriteLine($"{Dim}  Reinicio automático enviado (reboot -f).{Reset}");
+                else
+                    Console.WriteLine($"{Dim}  Reinicia la consola (desconecta/reconecta) para ver los juegos, o usa --reboot.{Reset}");
+            }
+            return 0;
+        }
+        catch (CloverException ex)
+        {
+            Error(ex.Message);
+            return 2;
+        }
+        catch (Exception ex)
+        {
+            Error(ex.Message);
+            return 1;
+        }
+    }
+
+    private static void PrintSyncSummary(SyncSummary summary)
+    {
+        Console.WriteLine();
+        Console.WriteLine($"{Bold}{(summary.DryRun ? "SYNC (simulación)" : "SYNC")}{Reset}  región {summary.Region}");
+
+        if (summary.Plan is { } plan)
+        {
+            var addedNames = new List<(string Code, string Name)>();
+            foreach (var file in plan.Files)
+            {
+                if (!file.RelativePath.EndsWith(".desktop", StringComparison.Ordinal)) continue;
+                if (!file.RelativePath.Contains("CLV-H-", StringComparison.Ordinal)) continue;
+                var text = Encoding.UTF8.GetString(file.Bytes);
+                var name = text.Split('\n')
+                    .FirstOrDefault(l => l.StartsWith("Name=", StringComparison.Ordinal))?[5..] ?? "?";
+                var code = file.RelativePath.Split('/')[^1].Replace(".desktop", "");
+                addedNames.Add((code, name));
+            }
+
+            foreach (var (code, name) in addedNames.OrderBy(a => a.Code, StringComparer.Ordinal))
+                Console.WriteLine($"  {Green}+{Reset} {name}  {Dim}({code}){Reset}");
+
+            Console.WriteLine($"  {Dim}archivos totales: {plan.Files.Count} · {plan.TotalBytes / 1024.0 / 1024.0:0.00} MB · " +
+                              $"originales: {plan.Originals} · añadidos: {plan.Added} · carpetas: {plan.FolderPages}{Reset}");
+        }
+
+        if (!summary.DryRun)
+        {
+            Console.WriteLine($"  {Green}OK{Reset} subidos {summary.FilesUploaded} · sin cambios {summary.FilesSkipped} · " +
+                              $"eliminados {summary.FilesDeleted} · {summary.BytesUploaded / 1024.0 / 1024.0:0.00} MB");
+        }
+
+        foreach (var warning in summary.Warnings)
+            Console.WriteLine($"{Yellow}  aviso:{Reset} {warning}");
+    }
+
+    // ---- restore stock kernel -----------------------------------------
+
+    private static int RestoreCommand(string[] args)
+    {
+        var dumpsDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "hakchi", "dumps");
+        var dump = Option(args, "--dump");
+        var list = args.Contains("--list");
+        var confirmed = args.Contains("--yes");
+
+        if (list)
+        {
+            Console.WriteLine($"{Bold}Backups disponibles{RandomTag()}{Reset} ({dumpsDir})");
+            if (!Directory.Exists(dumpsDir))
+            {
+                Console.WriteLine($"{Dim}  sin backups todavía{Reset}");
+                return 0;
+            }
+            foreach (var file in Directory.GetFiles(dumpsDir, "kernel-*.bin").OrderByDescending(File.GetLastWriteTimeUtc))
+                Console.WriteLine($"  {Path.GetFileName(file)}  {new FileInfo(file).Length / 1024.0 / 1024.0:0.0} MB  {File.GetLastWriteTime(file):yyyy-MM-dd HH:mm}");
+            return 0;
+        }
+
+        if (dump is null)
+        {
+            if (!Directory.Exists(dumpsDir))
+            {
+                Error($"no existe {dumpsDir}");
+                return 1;
+            }
+
+            dump = Directory.GetFiles(dumpsDir, "kernel-*.bin")
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .FirstOrDefault();
+            if (dump is null)
+            {
+                Error("no hay backups kernel-*.bin en ~/Documents/hakchi/dumps");
+                return 1;
+            }
+        }
+
+        if (!File.Exists(dump))
+        {
+            Error($"no existe {dump}");
+            return 1;
+        }
+
+        Console.WriteLine($"{Bold}Restaurar kernel original{RandomTag()}{Reset}  {Path.GetFileName(dump)}");
+        Console.WriteLine($"{Dim}  Se escribirá el kernel stock (flashBoot2) y se quitará hakchi del arranque.{Reset}");
+        if (!confirmed)
+        {
+            Console.WriteLine($"{Yellow}  Operación destructiva: repite con --yes para flashear.{Reset}");
+            return 1;
+        }
+
+        return CloverKernel([dump, "--yes"], flash: true);
+    }
+
+    private static string RandomTag() => "";
 
     // ---- helpers -------------------------------------------------------
 

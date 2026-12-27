@@ -7,13 +7,13 @@
 | USB + FEL + verificación + backup | Probado en hardware real | 100 % |
 | Memboot + Clovershell + exec/upload | Probado en hardware real + tests con transporte falso | 100 % |
 | Instalación hakchi (hmods + boot) | Instalación persistente validada en consola; falta validar el flujo desde la app | 95 % |
-| Grow / restore / verify | CLI implementado; grow y restore sin ensayar en la consola ya instalada | 50 % |
-| Sincronización de juegos (F2) | MVP NES validado por CLI (3 juegos + 30 originales); faltan carpetas, saves, capacidad, SNES y app | 60 % |
-| App (UI, estados, modal, instalación) | Implementada; instalación real hecha por CLI, sync aún no integrado | 80 % |
+| Grow / restore / verify | CLI implementado; `hakchi restore` añadido; grow y restore sin ensayar en la consola ya instalada | 65 % |
+| Sincronización de juegos (F2) | Sync NES validado en hardware: 39 juegos, incremental, limpieza, capacidad, reinicio y app; carpetas opcionales no probadas en pantalla; SNES pendiente | 85 % |
+| App (UI, estados, modal, sync, instalación) | Biblioteca/modal/sync integrados y probados en navegador; sync real desde la UI e instalación desde UI pendientes de ensayo en hardware | 85 % |
 | Seguridad y higiene | Host/Origin/CSP corregidos; faltan checksums y firma | 60 % |
-| QA / CI / distribución | Solo tests fake; sin CI ni notarización | 35 % |
+| QA / CI / distribución | Tests fake de Clover + tests del motor Sync; sin CI ni notarización | 50 % |
 
-**Global: ~75 %** para un producto completo que instale hakchi y añada juegos.
+**Global: ~82 %** para un producto completo que instale hakchi y añada juegos.
 
 ## Validación en hardware (2026-12-27)
 
@@ -43,6 +43,31 @@
   - El shell de la consola trunca líneas muy largas; los `mkdir` se envían en
     lotes de 8 rutas.
 
+## Segunda validación en hardware (2026-12-27)
+
+- **Segunda tanda de juegos**: se actualizó la selección a 9 juegos añadidos
+  (Circus Charlie, M.C. Kids, Little Nemo, Teenage Mutant Ninja Turtles I–III
+  y Tournament Fighters, R.C. Pro-Am y Baseball Stars) y se sincronizó con
+  `./hakchi sync --folders none`. Resultado en la tele: **39 juegos en una sola
+  lista** (30 originales + 9 añadidos), sin carpetas.
+- **Primera pasada**: 57 archivos (5,34 MB) en 2 tandas tar Ustar por stdin
+  sobre Clovershell; `sync` + `umount` y manifiesto local guardado.
+- **Segunda pasada incremental**: `0` archivos subidos, `57` sin cambios
+  (marca remota `.hakchi-mac.sync` + SHA-256 del manifiesto).
+- **Reinicio automático**: `reboot` normal no reiniciaba porque `/init` del
+  kernel de RAM no lo atiende; `reboot -f` sí y la consola volvió a hakchi
+  instalado (`04e8:6863 classic`). El motor usa `reboot -f`.
+- **Región**: las variables `$sftype`/`$sfregion` no están exportadas en la
+  sesión Clovershell (`hakchi eval` devolvía `-`); se añadió lectura directa de
+  `/newroot/etc/clover/boardtype` y `REGION` (`dp-nes` + `EUR_USA` → `nes-usa`).
+- **UI**: en navegador real (Playwright) la Biblioteca muestra 607 juegos y 9
+  seleccionados; el modal de sync muestra 9 juegos, la casilla de carpetas está
+  desmarcada por defecto y no hay errores de consola.
+- **Implementado pendiente de ensayo**: carpetas (`--folders auto`), sync real
+  desde la UI (endpoint `/api/sync` + FEL → memboot → sync → `reboot -f`) y
+  restauración `hakchi restore --yes` (probado solo `--list` y la negativa sin
+  `--yes`).
+
 ## Seguridad
 
 Corregido en esta auditoría:
@@ -68,19 +93,19 @@ Pendiente (defensa en profundidad):
       uboot) y verificación antes de instalar.
 - [ ] Firma Developer ID + notarización de la app; hoy es ad-hoc.
 
-## Plan para cerrar el 25 % restante
+## Plan para cerrar el ~18 % restante
 
-1. ~~Validación F1 en hardware~~ ✅ hecho (instalación persistente en consola).
-2. ~~F2 MVP NES~~ ✅ hecho (3 juegos + 30 originales por CLI). Pendiente:
-   - Carpetas (límite ~30/pantalla) y estructura configurable.
-   - Saves y save-states; control de capacidad (384 MB − reserva).
-   - Sync incremental, verificación de integridad y limpieza de juegos quitados.
-   - Integración en la app (botón Sync, progreso, selección → consola) y
-     soporte SNES/cores.
-3. **Pendientes de F1**: grow, restore del kernel stock, verify final y
-   validación del flujo de instalación desde la app (hoy validado por CLI).
-4. **App**: estados de error, reconexión, confirmaciones y refresco tras sync.
-5. **Tests/CI**: tests de framing FEL y endpoints del servidor, GitHub Actions
-   (build + tests), y release firmada/notarizada.
+1. ~~Validación F1 en hardware~~ ✅ hecho (instalación persistente).
+2. ~~F2 NES~~ ✅ validado en hardware (39 juegos, incremental, limpieza,
+   capacidad, reinicio, app integrada). Pendiente:
+   - Probar el **sync real desde la UI** con la consola en FEL y las **carpetas**
+     en pantalla (el usuario prefiere lista única).
+   - **SNES/cores**: Canoe/SFROM o RetroArch; hoy SNES se omite con aviso.
+   - Save-states: exportar/importar (los saves ya se preservan en el sync).
+3. **Pendientes de F1**: grow, restaurar kernel stock (`hakchi restore`) en
+   ensayo real, verify final y validación de la instalación desde la app.
+4. **App**: estados de error, reconexión y refresco tras sync.
+5. **Tests/CI**: GitHub Actions (build + Clover.Tests + Sync.Tests), tests de
+   endpoints y release firmada/notarizada.
 6. **Docs**: guía de usuario, recuperación (brick → reflashear), matriz de
    compatibilidad de mappers/regiones.

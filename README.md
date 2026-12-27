@@ -18,7 +18,7 @@ its kernel and install hakchi — **no VM, no Windows, no kernel extensions**.
 [![.NET](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)](#-requirements)
 [![USB](https://img.shields.io/badge/USB%20FEL-1F3A%3AEFE8-F0565C)](#-how-it-works)
 [![Tests](https://img.shields.io/badge/tests-Clover%20fake%20suite-3FD68C)](#-tests)
-[![Status](https://img.shields.io/badge/status-F1%20validated%20%C2%B7%20F2%20NES%20MVP-3FD68C)](#-status)
+[![Status](https://img.shields.io/badge/status-F1%20%2B%20F2%20NES%20validated-3FD68C)](#-status)
 [![Web](https://img.shields.io/badge/web-landing-3FD68C)](https://retselfernandez.github.io/hakchi-mac/)
 
 <img src="docs/assets/nes-front.png" alt="NES Classic" width="420" />
@@ -41,11 +41,14 @@ LibUsbDotNet). On Apple Silicon the usual workaround is a slow x86 Windows VM.
 - **Guided app** — a Swift/WKWebView shell with a local .NET server (SSE events):
   live device state, LED feedback, library with covers, confirmation modal.
 
-> ✅ **Validated on real hardware.** F0 (USB/FEL/verify/backup) and F1
-> (persistent hakchi install) worked on a NES Classic. F2 NES sync MVP is
-> validated via `scripts/sync-games.py`: 3 added games (**Circus Charlie**,
-> **M.C. Kids**, **Little Nemo - The Dream Master**) plus the 30 originals
-> show up in the menu. In-app sync, folders/saves and SNES cores are pending.
+> ✅ **Validated on real hardware.** F0 (USB/FEL/verify/backup), F1
+> (persistent hakchi install) and F2 NES sync work on a NES Classic.
+> **39 games** are visible in one list: 30 originals plus 9 added games
+> (Circus Charlie, M.C. Kids, Little Nemo, the 4 Ninja Turtles titles,
+> R.C. Pro-Am and Baseball Stars). Incremental sync (second pass uploads
+> 0 files), capacity check, stale-game cleanup and automatic reboot were
+> validated. Optional folders are implemented (`--folders auto`); SNES /
+> RetroArch cores and in-app install validation are still pending.
 > See [Status](#-status) and [docs/AUDIT.md](docs/AUDIT.md).
 
 ---
@@ -57,7 +60,7 @@ LibUsbDotNet). On Apple Silicon the usual workaround is a slow x86 Windows VM.
 | **F0** | USB + FEL + board verification + kernel backup | ✅ Validated on hardware (`0x00166700`) |
 | **F0.5** | Live USB state (FEL / normal / none) + Verify button | ✅ Validated on hardware |
 | **F1** | Memboot, Clovershell, hmods transfer, `boot`, restore, grow, verify | ✅ Persistent install validated on hardware · grow/restore/app install pending |
-| **F2** | Game sync (`.desktop`, covers, folders, saves, capacity) | 🟡 NES MVP validated (3 games + 30 originals via CLI) · folders/saves/SNES/app sync pending |
+| **F2** | Game sync (`.desktop`, covers, folders, saves, capacity) | ✅ NES sync validated on hardware (39 games, incremental, rebooting; app + CLI) · SNES/cores pending |
 | **F3** | QA/CI, signing & notarization, docs | 🟡 Partial |
 
 Full plan: [docs/ROADMAP.md](docs/ROADMAP.md) · Audit & remaining work:
@@ -74,9 +77,9 @@ Full plan: [docs/ROADMAP.md](docs/ROADMAP.md) · Audit & remaining work:
 | 💾 | **Kernel backup** | 4 MB Android bootimg via one U-Boot command, byte-level progress |
 | 🐚 | **Clovershell client** | `ping`, `exec`, `stdin` with flow control, file upload |
 | 🧩 | **Install chain** | FEL → memboot → Clovershell → basehmods + `hakchi.hmod` → `boot` |
-| 🛟 | **Safety gates** | Backup required, explicit confirmation / `--yes`, restore command |
+| 🛟 | **Safety gates** | Backup required, explicit confirmation / `--yes`, stock-kernel restore (`hakchi restore`) |
 | 📚 | **Library** | Cover gallery, 120-per-page pagination, mapper/region validation, selection |
-| 🎮 | **NES game sync** | `.desktop` + ROM + PNG cover, CRC32 code, Clovershell upload (MVP CLI) |
+| 🎮 | **NES game sync** | `.desktop` + ROM + PNG cover, CRC32 code, Clovershell upload, incremental manifest, pruning, capacity, optional folders |
 | 🖥️ | **Native app** | Swift WKWebView shell + local .NET server, SSE live updates |
 | 💡 | **Reactive LED** | The NES front LED goes green only after FEL is verified |
 | 🧪 | **Tests** | Fake USB transport validates Clovershell framing without hardware |
@@ -104,11 +107,13 @@ graph LR
 src/HakchiMac.Usb/          libusb P/Invoke, device enumeration, bulk transport
 src/HakchiMac.Fel/          FEL port (verify, read/write memory, U-Boot commands)
 src/HakchiMac.Clovershell/  Clovershell client (exec, stdin, flow control)
-src/hakchi-server/          HTTP + SSE server, install flow, ROM library
-src/hakchi-cli/             CLI: usb · fel · clover · install
+src/HakchiMac.Sync/         F2 sync engine: packaging, originals, folders, diff, capacity
+src/hakchi-server/          HTTP + SSE server, install/sync flow, ROM library
+src/hakchi-cli/             CLI: usb · fel · clover · install · sync · restore
 ui/                         Swift shell, app.html, logo, NES render
-scripts/sync-games.py       F2 NES MVP: selected games + original .desktop files
+scripts/sync-games.py       Compatibility wrapper for `./hakchi sync`
 tests/Clover.Tests/         Fake transport tests
+tests/Sync.Tests/           Packaging, folders, incremental diff, capacity tests
 vendor/                     GPL payloads (fes1, uboot, boot.img, boot-clover.img, hmods)
 docs/                       Landing page, roadmap, audit, development notes
 ```
@@ -169,13 +174,16 @@ Native app:
 | `hakchi clover flash-kernel <img> --yes` | Write kernel (`sntool` + `flashBoot2`) |
 | `hakchi clover grow [--yes]` | `sunxi-part grow` dry-run / apply |
 | `hakchi clover verify` | Post-install status (`uname`, `df`, version) |
+| `hakchi sync [--dry-run] [--folders auto|none] [--reboot]` | F2: sync selected NES games + originals over Clovershell |
+| `hakchi restore [--list] [--yes]` | Restore the stock kernel from the latest backup (or `--dump file`) |
 
-Game sync (F2 MVP, requires the RAM kernel / Clovershell active):
+Game sync (F2, validated on hardware; requires the RAM kernel / Clovershell):
 
 ```bash
-python3 scripts/sync-games.py --dry-run   # preview codes and covers
-python3 scripts/sync-games.py             # upload selected NES games + originals
-python3 scripts/sync-games.py --only-originals
+./hakchi sync --dry-run                          # preview plan
+./hakchi sync --folders none                     # default: single list
+./hakchi sync --folders auto --max-per-folder 30 # optional folder pages
+./hakchi sync --only-originals --reboot          # originals only + auto reboot
 ```
 
 `--yes` is required for every destructive action. Without it, commands stop
@@ -229,6 +237,14 @@ dotnet run --project tests/Clover.Tests -c Release
 
 The fake USB transport emulates `PING`, `EXEC_NEW_RESP`, `STDOUT`, `STDERR`,
 `RESULT` and `FLOW_STAT`, validating framing, threads, sessions and exit codes.
+
+Sync engine tests (codes, `.desktop`, folders, incremental diff, manifest,
+capacity):
+
+```bash
+export DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec
+dotnet run --project tests/Sync.Tests -c Release
+```
 
 ---
 

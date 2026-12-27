@@ -14,6 +14,7 @@
     <ProjectReference Include="../HakchiMac.Fel/HakchiMac.Fel.csproj" />
     <ProjectReference Include="../HakchiMac.Usb/HakchiMac.Usb.csproj" />
     <ProjectReference Include="../HakchiMac.Clovershell/HakchiMac.Clovershell.csproj" />
+    <ProjectReference Include="../HakchiMac.Sync/HakchiMac.Sync.csproj" />
   </ItemGroup>
 
 </Project>

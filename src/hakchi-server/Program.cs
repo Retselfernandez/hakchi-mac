@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using HakchiMac.Fel;
 using HakchiMac.Usb;
 using HakchiMac.Clovershell;
+using HakchiMac.Sync;
 
 namespace HakchiServer;
 
@@ -141,6 +142,14 @@ internal static class Program
             return Results.Ok(new { installing = true });
         });
 
+        app.MapPost("/api/sync", (SyncRequest req) =>
+        {
+            if (!req.Confirm) return Results.BadRequest(new { error = "confirm required" });
+            if (req.Ids is not null) library.SaveSelection(req.Ids);
+            flow.Sync(req, library.SelectedIds);
+            return Results.Ok(new { syncing = true });
+        });
+
         app.MapGet("/events", async (HttpContext ctx) =>
         {
             ctx.Response.Headers.ContentType = "text/event-stream; charset=utf-8";
@@ -192,6 +201,8 @@ internal static class Program
 
 internal sealed record InstallRequest(bool Confirm);
 
+internal sealed record SyncRequest(bool Confirm, string? Folders = null, int? MaxPerFolder = null, string[]? Ids = null);
+
 internal sealed class Flow
 {
     private static readonly JsonSerializerOptions Json = new()
@@ -199,8 +210,13 @@ internal sealed class Flow
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    private static readonly string[] StepTitles =
+    private static readonly string[] InstallStepTitles =
         ["Conectar USB", "Detectar FEL", "Backup kernel", "Instalar mod"];
+    private static readonly string[] SyncStepTitles =
+        ["Conectar USB", "Detectar FEL", "Kernel de RAM", "Sincronizar juegos"];
+
+    private string _mode = "install";
+    private string[] CurrentStepTitles => _mode == "sync" ? SyncStepTitles : InstallStepTitles;
 
     private readonly bool _demo;
     private readonly object _gate = new();
@@ -230,8 +246,9 @@ internal sealed class Flow
             {
                 type = "snapshot",
                 demo = _demo,
+                flowMode = _mode,
                 state = _state,
-                steps = _steps.Select((status, i) => new { index = i + 1, title = StepTitles[i], status }),
+                steps = _steps.Select((status, i) => new { index = i + 1, title = CurrentStepTitles[i], status }),
                 percent = _percent,
                 title = _title,
                 desc = _desc,
@@ -258,6 +275,7 @@ internal sealed class Flow
         lock (_gate)
         {
             if (_cts is not null) return;
+            _mode = "install";
             _cts = new CancellationTokenSource();
         }
 
@@ -303,13 +321,20 @@ internal sealed class Flow
         }
 
         var devices = UsbBus.Enumerate();
-        var fel = devices.FirstOrDefault(d => d.Is(0x1F3A, 0xEFE8));
+        var effect = devices.FirstOrDefault(d => d.Is(0x1F3A, 0xEFE8));
+        // Mismo VID:PID: FEL es full-speed (endpoint 0x82) y Clovershell high-speed (0x81).
+        var clover = effect is not null &&
+                     (effect.Speed.StartsWith("high", StringComparison.OrdinalIgnoreCase) ||
+                      effect.Endpoints.Any(e => e.Address == 0x81));
+        var fel = effect is not null && !clover ? effect : null;
         var normal = devices.FirstOrDefault(d =>
             d.Is(0x057E, 0x2041) ||
-            (d.Product?.Contains("CLV", StringComparison.OrdinalIgnoreCase) ?? false));
+            d.Is(0x04E8, 0x6863) ||
+            (d.Product?.Contains("CLV", StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (d.Product?.Contains("classic", StringComparison.OrdinalIgnoreCase) ?? false));
 
-        var status = fel is not null ? "fel" : normal is not null ? "normal" : "none";
-        var current = fel ?? normal;
+        var status = clover ? "clover" : fel is not null ? "fel" : normal is not null ? "normal" : "none";
+        var current = clover ? effect : fel ?? normal;
 
         bool changed;
         lock (_gate)
@@ -382,6 +407,8 @@ internal sealed class Flow
                 return;
             }
         }
+
+        lock (_gate) _mode = "install";
 
         var dumps = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "hakchi", "dumps");
@@ -491,6 +518,201 @@ internal sealed class Flow
             Log("err", "install", ex.Message);
             SetState("waiting", "No se pudo instalar", ex.Message);
         }
+    }
+
+    // ---- sync (F2) -----------------------------------------------------
+
+    public void Sync(SyncRequest req, IReadOnlyList<string> selectedIds)
+    {
+        CancellationToken ct;
+        lock (_gate)
+        {
+            if (_state == "running") return;
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            ct = _cts.Token;
+            _mode = "sync";
+        }
+
+        _ = Task.Run(() => RunSyncAsync(req, selectedIds.ToArray(), ct));
+    }
+
+    private async Task RunSyncAsync(SyncRequest req, string[] selectedIds, CancellationToken ct)
+    {
+        try
+        {
+            ResetSteps();
+            lock (_gate) _verified = false;
+            SetState("running", "Sincronizando juegos", "Buscando la consola (Clovershell o FEL)…");
+            SetStep(1, "active");
+            Log("info", "sync", $"biblioteca → consola · {selectedIds.Length} juegos seleccionados");
+
+            CloverClient? client = TryConnectClover(2, 400, ct);
+
+            if (client is null)
+            {
+                SetState("running", "Esperando consola en FEL",
+                    "Pon la consola en modo FEL (Reset pulsado + encender). La sincronización continuará sola.");
+                Log("info", "sync", "esperando consola en modo FEL…");
+
+                var deadline = DateTime.UtcNow.AddSeconds(120);
+                while (!HakchiMac.Fel.Fel.DeviceExists())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (DateTime.UtcNow > deadline)
+                        throw new InvalidOperationException(
+                            "tiempo agotado esperando FEL; pulsa Sincronizar cuando la consola esté en modo FEL");
+                    await Task.Delay(700, ct);
+                }
+
+                Log("ok", "usb", "consola detectada en FEL · 1f3a:efe8");
+                SetStep(1, "done");
+                SetStep(2, "active");
+
+                var root = FindRepoRoot();
+                var fes = Payload(root, "fes1.bin", Path.Combine("vendor", "fes1.bin"));
+                var uboot = Payload(root, "uboot.bin", Path.Combine("vendor", "hmod", "boot", "uboot.bin"));
+                var boot = Payload(root, "boot.img", Path.Combine("vendor", "hmod", "boot", "boot-clover.img"));
+
+                using (var fel = new HakchiMac.Fel.Fel())
+                {
+                    fel.Fes1Bin = await File.ReadAllBytesAsync(fes, ct);
+                    fel.UBootBin = await File.ReadAllBytesAsync(uboot, ct);
+                    if (!fel.Open())
+                        throw new InvalidOperationException("no se pudo abrir FEL");
+
+                    var info = fel.VerifyDevice();
+                    lock (_gate)
+                    {
+                        _verified = true;
+                        _device = $"0x{info.Board:X8}";
+                    }
+                    Emit(new { type = "device", board = _device });
+                    Log("ok", "fel", $"board 0x{info.Board:X8} · modo FEL");
+                    SetStep(2, "done");
+                    SetStep(3, "active");
+
+                    Log("info", "sync", "memboot: subiendo kernel de RAM con Clovershell…");
+                    var kernel = await File.ReadAllBytesAsync(boot, ct);
+                    HakchiMac.Fel.BootImage.ForceClovershell(kernel);
+                    var padded = (kernel.Length + 0x1FFFF) / 0x20000 * 0x20000;
+                    if (padded != kernel.Length)
+                    {
+                        var buffer = new byte[padded];
+                        Array.Copy(kernel, buffer, kernel.Length);
+                        kernel = buffer;
+                    }
+
+                    fel.WriteMemory(HakchiMac.Fel.Fel.transfer_base_m, kernel);
+                    fel.RunUbootCmd($"boota {HakchiMac.Fel.Fel.transfer_base_m:x}", true);
+                }
+
+                Log("ok", "sync", "memboot enviado; esperando Clovershell…");
+                client = TryConnectClover(40, 1000, ct);
+                if (client is null)
+                    throw new InvalidOperationException("la consola no volvió como Clovershell");
+            }
+            else
+            {
+                SetStep(1, "done");
+                SetStep(2, "done");
+                SetStep(3, "done");
+                Log("ok", "clover", "Clovershell ya activo; usando el kernel de RAM actual");
+            }
+
+            SetStep(3, "done");
+            SetStep(4, "active");
+
+            using (client)
+            {
+                Log("ok", "clover", "shell online");
+                var root = FindRepoRoot();
+                var originalsTar = Payload(root, "originals.tar", Path.Combine("vendor", "originals.tar"));
+                var folders = string.Equals(req.Folders, "none", StringComparison.OrdinalIgnoreCase)
+                    ? SyncFolderMode.None
+                    : SyncFolderMode.Auto;
+                var maxPerFolder = req.MaxPerFolder is >= 4 and <= 60 ? req.MaxPerFolder.Value : 30;
+
+                var options = new SyncOptions
+                {
+                    SelectedIds = selectedIds,
+                    OriginalsTarPath = originalsTar,
+                    Folders = folders,
+                    MaxPerFolder = maxPerFolder,
+                    Prune = true,
+                    Reboot = true
+                };
+
+                var lastStage = "";
+                var summary = SyncEngine.Run(client, options, p =>
+                {
+                    if (p.Stage == "upload" || p.Stage != lastStage)
+                        Log("info", "sync", $"{p.Title}: {p.Detail}");
+                    lastStage = p.Stage;
+                    SetProgress(p.Percent, p.Title, p.Detail, p.Chips ?? []);
+                });
+
+                foreach (var warning in summary.Warnings)
+                    Log("warn", "sync", warning);
+
+                SetStep(4, "done");
+                SetProgress(100, "Sincronización completa",
+                    $"{summary.AddedGames} juegos añadidos · {summary.Originals} originales · {summary.FolderPages} carpetas.",
+                    [
+                        $"{summary.FilesUploaded} archivos",
+                        $"{summary.FilesSkipped} sin cambios",
+                        $"{summary.BytesUploaded / 1048576.0:0.0} MB"
+                    ]);
+                SetState("done", "Juegos sincronizados", "La consola se está reiniciando en el hakchi instalado.");
+                Emit(new
+                {
+                    type = "done",
+                    flowMode = "sync",
+                    summary = "Juegos sincronizados",
+                    detail = $"{summary.AddedGames} juegos añadidos · {summary.Originals} originales"
+                });
+                Log("ok", "sync",
+                    $"sync completo · {summary.FilesUploaded} subidos · {summary.FilesSkipped} sin cambios · {summary.FilesDeleted} eliminados");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Log("warn", "sync", "sincronización cancelada");
+        }
+        catch (Exception ex)
+        {
+            Log("err", "sync", ex.Message);
+            SetState("waiting", "No se pudo sincronizar", ex.Message);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _cts?.Dispose();
+                _cts = null;
+            }
+        }
+    }
+
+    private static CloverClient? TryConnectClover(int attempts, int delayMs, CancellationToken ct)
+    {
+        for (var i = 0; i < attempts; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var candidate = new CloverClient();
+                candidate.Connect();
+                return candidate;
+            }
+            catch
+            {
+                if (i < attempts - 1 && ct.WaitHandle.WaitOne(delayMs))
+                    ct.ThrowIfCancellationRequested();
+            }
+        }
+        return null;
     }
 
     private static string Payload(string root, string bundledName, string fallbackRelative)
@@ -729,7 +951,7 @@ internal sealed class Flow
             _title = title;
             _desc = desc;
         }
-        Emit(new { type = "state", state, title, desc });
+        Emit(new { type = "state", flowMode = _mode, state, title, desc });
     }
 
     private void SetStep(int index, string status)
@@ -739,7 +961,7 @@ internal sealed class Flow
             if (index < 1 || index > _steps.Length) return;
             _steps[index - 1] = status;
         }
-        Emit(new { type = "step", index, title = StepTitles[index - 1], status });
+        Emit(new { type = "step", index, title = CurrentStepTitles[index - 1], status, flowMode = _mode });
     }
 
     private void SetProgress(double percent, string title, string desc, string[] chips)
@@ -752,7 +974,7 @@ internal sealed class Flow
             _chips.Clear();
             _chips.AddRange(chips);
         }
-        Emit(new { type = "progress", percent, title, desc, chips });
+        Emit(new { type = "progress", flowMode = _mode, percent, title, desc, chips });
     }
 
     private void Log(string level, string tag, string message)
